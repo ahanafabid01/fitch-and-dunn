@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fitch &amp; Dunn</title>
+<style>
+  :root { --ink: #eaf6f4; --glow: #ffe2ad; }
+  * { box-sizing: border-box; margin: 0 }
+  html, body { height: 100%; background: #050a12; overflow: hidden; color: var(--ink); font: 17px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+  body.playing { cursor: none }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 0 9vw; opacity: 0; visibility: hidden; transition: opacity .9s, visibility .9s }
+  .screen.on { opacity: 1; visibility: visible }
+  #title { background: linear-gradient(90deg, #040a14d0, #040a1455 42%, transparent 68%) }
+  #pause { background: #040a14b8; transition-duration: .2s }
+  #end { align-items: center; text-align: center; justify-content: flex-start; padding-top: 11vh; transition-duration: 3s; background: linear-gradient(#1c1030c9, #1c103066 34%, transparent 56%) }
+  h1 { font-weight: 400; font-size: clamp(44px, 7.4vw, 112px); line-height: 1; letter-spacing: .02em; text-shadow: 0 0 46px #ffd99a88; margin-bottom: 4vh }
+  h2 { font-weight: 400; font-size: 38px; margin-bottom: 18px }
+  button { font: inherit; font-size: 23px; color: var(--ink); background: none; border: 0; padding: 7px 0; text-align: left; cursor: pointer; width: max-content; min-height: 44px; transition: color .15s, transform .15s; text-shadow: 0 1px 10px #000a }
+  button:hover, button:focus { color: var(--glow); transform: translateX(8px); outline: none }
+  button:focus:not(.chip) { text-decoration: underline; text-underline-offset: 7px; text-decoration-thickness: 1px }
+  #end button:hover, #end button:focus { transform: none }
+  svg { fill: none; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round }
+  #controls { background: #040a14e8; transition-duration: .2s } #controls > div { display: flex; flex-wrap: wrap; align-items: center; gap: 3vh 5vw; margin-bottom: 3vh } #controls svg { width: min(33vw, 460px); min-width: 250px } #controls svg text { fill: currentColor; stroke: none; font-size: 19px; text-anchor: middle }
+  table { border-collapse: collapse; font-size: 18px } td, th { text-align: left; font-weight: 400; padding: 7px 26px 7px 0 } th { color: var(--glow) } tr + tr { border-top: 1px solid #ffffff1c }
+  b.x { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; font: 700 .86em/1 system-ui, sans-serif; color: #0c1418 } .A { background: #7ccf5a } .B { background: #f0705c } .X { background: #5fa8f0 } .Y { background: #f5c344 }
+  #choose { font-size: clamp(13px, 1.9vh, 26px); justify-content: flex-start; padding: 3.5vh 8vw 4vh; text-align: center; transition-duration: .4s; background: linear-gradient(#040a14c0, transparent 34%, transparent 56%, #040a14d8 74%) }
+  #choose h2 { margin: 0; font-size: 1.9em; line-height: 1.3 } #cols { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); min-height: 0 } #cols > div { display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 0 } #cols h3 { font-weight: 400; font-size: 2.5em; line-height: 1.1; opacity: .7; transition: opacity .2s, color .2s } #cols h3.on { color: var(--glow); opacity: 1 }
+  .slot { height: 13em; display: flex; flex-direction: column; align-items: center; gap: .6em } #cols #mid { justify-content: center } #mid p { max-width: 17em; margin-bottom: 14px } #sm { height: auto } .free { font-size: 1.2em; padding-top: 10px; opacity: .85 }
+  .chip { display: flex; align-items: center; gap: 10px; font: 600 1em/1.3 system-ui, sans-serif; min-height: 0; color: #10202a; background: #fdf3dc; border-radius: 8px; padding: .55em .9em; text-shadow: none } .chip:hover, .chip:focus-visible { color: #10202a; background: #fff; transform: none } .chip svg { width: 2em; stroke-width: 22 } .chip b { font-weight: 700; white-space: nowrap }
+  dl { display: grid; grid-template-columns: max-content max-content; gap: 5px 14px; align-items: center; text-align: left; line-height: 1.4; text-shadow: 0 1px 6px #000 } dt { text-align: right } dt b:not(.x) { display: inline-block; min-width: 1.75em; padding: 0 .4em; font: 600 .86em/1.45 system-ui, sans-serif; text-align: center; color: var(--glow); border: 1px solid #ffe2ad80; border-radius: 5px } dd { margin: 0 }
+  #bar { display: flex; justify-content: center; gap: 46px } #bar button { transform: none } #bar button { font-size: 1.3em } #bar #start { font-size: 1.6em } button:disabled { opacity: .35; cursor: default; color: inherit } #lost { color: var(--glow); max-width: 30em } #lost:empty { display: none }
+  label { display: flex; gap: 16px; align-items: center; min-height: 40px } label span { width: 70px } input { accent-color: var(--glow); width: 190px }
+  .hint { position: fixed; left: 0; top: 0; min-width: 34px; padding: 3px 11px; text-align: center; font: 600 20px/1.5 system-ui, sans-serif; color: #10202a; background: #fdf3dcee; border-radius: 8px; box-shadow: 0 3px 0 #b99f6d, 0 6px 22px #0007; opacity: 0; transition: opacity .3s; pointer-events: none }
+  .hint { white-space: nowrap; font-weight: 500 } .hint b { font-weight: 700; margin-right: 5px }
+  .hint.on { opacity: 1 }
+  .hp { position: fixed; left: 0; top: 0; display: flex; gap: 5px; opacity: 0; transition: opacity .35s; pointer-events: none } .hp.on { opacity: 1 } .hp i { width: 11px; height: 11px; border-radius: 50%; background: #0b1220c0; box-shadow: inset 0 0 0 1.5px #fff6; transition: background .2s } .hp i.f { background: #ffb347; box-shadow: 0 0 9px #ff8a3cb0 } #p1 i.f { background: #8fd3e8; box-shadow: 0 0 9px #5cb8dab0 }
+  #who { position: fixed; left: 0; top: 0; width: 0; border: 6px solid transparent; border-top: 8px solid var(--glow); pointer-events: none }
+  #who[hidden] { display: none }
+  #online { background: linear-gradient(90deg, #040a14e0, #040a1499 48%, transparent 78%); transition-duration: .3s } #join { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 6px 0 10px } #join label { min-height: 0; font-size: 23px }
+  #code { width: 5.4em; font: 600 27px/1.2 system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #10202a; background: #fdf3dc; border: 0; border-radius: 8px; padding: 9px 6px 9px 14px } #code:focus { outline: 3px solid var(--glow); outline-offset: 2px }
+  #mycode { font: 700 clamp(56px, 9vw, 120px)/1.15 system-ui, sans-serif; letter-spacing: .14em; color: var(--glow); user-select: all } #nets { min-height: 3.2em; max-width: 30em; margin-top: 8px } #nets.bad { color: #ffb9a3 }
+  #slow { position: fixed; left: 50%; top: 5vh; translate: -50%; padding: 5px 16px; background: #040a14c0; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none } #slow.on { opacity: 1 }
+  #load { position: fixed; left: 9vw; bottom: 9vh; font-size: 19px; opacity: .8 } #load.gone { display: none }
+  @media (prefers-reduced-motion: reduce) { .screen, button { transition: none } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint" id="h0"></div><div class="hint" id="h1"></div><div class="hp" id="p0"></div><div class="hp" id="p1"></div><div id="who" hidden></div>
+
+<section class="screen" id="title">
+  <h1>Fitch &amp; Dunn</h1>
+  <button id="go" hidden>Continue</button>
+  <button id="two">Two players, one computer</button>
+  <button id="net">Two players, online</button>
+  <button id="one">One player</button>
+  <button class="how">Controls</button>
+  <button class="wide">Full screen</button>
+</section>
+
+<section class="screen" id="online">
+  <h2>Play online</h2>
+  <div id="ask">
+    <button id="host">Host game</button>
+    <form id="join" autocomplete="off"><label for="code">Friend’s code</label><input id="code" type="text" maxlength="4" size="4" autocapitalize="characters" spellcheck="false"><button>Join game</button></form>
+  </div>
+  <div id="mine" hidden><p>Give your friend this code</p><p id="mycode"></p><button id="copy">Copy invite</button></div>
+  <p id="nets" role="status"></p>
+  <button class="how">Controls</button>
+  <button class="back" id="alone">Back</button>
+</section>
+
+<section class="screen" id="choose">
+  <h2>Choose your thief</h2>
+  <div id="cols">
+    <div><div><h3 id="n0">Fitch</h3><p>Small and quick</p></div><div class="slot" id="s0"></div></div>
+    <div id="mid"><p id="plug">Using a controller? Press any button on it.</p><div class="slot" id="sm"></div></div>
+    <div><div><h3 id="n1">Dunn</h3><p>Huge and strong</p></div><div class="slot" id="s1"></div></div>
+  </div>
+  <div id="bar"><button id="start">Start</button><button id="cont" hidden>Continue our last game</button><button id="leave" class="back">Back</button></div>
+</section>
+
+<section class="screen" id="controls">
+  <h2>Controls</h2>
+  <div>
+    <svg viewBox="60 20 520 320" role="img" aria-label="Xbox controller"><g id="pad"><path d="M210 110C240 98 400 98 430 110C480 112 512 150 530 220C546 282 540 318 512 320C482 322 462 268 430 256L210 256C178 268 158 322 128 320C100 318 94 282 110 220C128 150 160 112 210 110Z"/><circle cx="210" cy="165" r="25"/><circle cx="372" cy="216" r="22"/><path d="M260 192h16v16h16v16h-16v16h-16v-16h-16v-16h16z"/></g>
+      <path d="M160 104C168 82 192 78 214 90M480 104C472 82 448 78 426 90"/><circle cx="210" cy="165" r="12"/><circle cx="348" cy="160" r="7"/><circle cx="292" cy="160" r="7"/>
+      <g stroke="none"><circle cx="430" cy="139" r="13" fill="#f5c344"/><circle cx="456" cy="165" r="13" fill="#f0705c"/><circle cx="430" cy="191" r="13" fill="#7ccf5a"/><circle cx="404" cy="165" r="13" fill="#5fa8f0"/></g>
+      <text x="180" y="66">LT action</text><text x="460" y="66">RT fight</text><text x="348" y="66">Menu</text><path stroke-width="2" d="M348 76V148"/><text x="86" y="140">Move</text><path stroke-width="2" d="M112 138L180 158"/></svg>
+    <table>
+      <tr><th></th><th>Xbox controller</th><th>Keyboard, left</th><th>Keyboard, right</th></tr>
+      <tr><th>Move</th><td>Left stick or d-pad</td><td>A D</td><td>◄ ►</td></tr>
+      <tr><th>Jump</th><td><b class="x A">A</b></td><td>W</td><td>▲</td></tr>
+      <tr><th>Fight</th><td><b class="x X">X</b> or RT</td><td>G</td><td>. (full stop)</td></tr>
+      <tr><th>Action</th><td><b class="x B">B</b> or LT</td><td>F</td><td>/</td></tr>
+      <tr><th>Pause</th><td>Menu</td><td>Esc</td><td>Esc</td></tr>
+      <tr><th>Alone: change thief</th><td><b class="x Y">Y</b></td><td>Tab</td><td>Tab</td></tr>
+      <tr><th>Alone: wait or come</th><td>D-pad down</td><td>S</td><td>▼</td></tr>
+    </table>
+  </div>
+  <p>Fitch holds jump to glide. Fitch’s action is a pulse of light. Dunn’s action lifts, throws and slams.</p>
+  <button id="known" class="back">Back</button>
+</section>
+
+<section class="screen" id="pause">
+  <h2>Paused</h2>
+  <p id="lost"></p>
+  <button id="resume" class="back">Resume</button>
+  <button id="swap">Swap characters</button>
+  <button class="how">Controls</button>
+  <button class="wide">Full screen</button>
+  <button id="retry">Back to the last lamp</button>
+  <button id="quit">Leave to title</button>
+  <label style="margin-top:22px"><span>Music</span><input id="vmusic" type="range" min="0" max="1" step=".05"></label>
+  <label><span>Sounds</span><input id="vsfx" type="range" min="0" max="1" step=".05"></label>
+</section>
+
+<section class="screen" id="end">
+  <h1>Fitch &amp; Dunn</h1>
+  <p id="found"></p>
+  <button id="again">Back to the title</button>
+</section>
+<p id="slow">Waiting for your friend’s connection…</p>
+<p id="load">Picking the lock…</p>
+
+<script src="lib/three.js"></script>
+<script src="assets/world.js"></script>
+<script src="assets/heroes.js"></script>
+<script src="assets/creatures.js"></script>
+<script src="src/level.js"></script>
+<script src="src/sim.js"></script>
+<script src="lib/peerjs.js"></script>
+<script src="src/net.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/gfx.js"></script>
+<script src="src/world.js"></script>
+<script src="src/actors.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
