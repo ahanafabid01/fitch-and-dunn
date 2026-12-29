@@ -1,5 +1,5 @@
 // The score and every sound. The music is recorded by tools/make_music.py: one melody runs through the whole game,
-// a piano at the title, a flute in the forest, a solo violin on the marsh, a cello when she fades, the full orchestra at the end.
+// a few soft piano notes at the title, a flute in the forest, a solo violin on the marsh, a cello when she fades, the full orchestra at the end.
 // Sound effects are synthesised live, in the score's key.
 const Sound = (() => {
   let ac, last1, master, music, sfx, hall, noise, theme = 'title', heat = 0, want = 0, wind, water, drone, tone, score, playing = null;

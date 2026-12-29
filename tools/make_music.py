@@ -114,7 +114,7 @@ class Piece:
             i = int(t0 * SR); y = y[:s.n - i]; q = np.clip(pan + ((m - 62) / 60 if kind in ('piano', 'harp') else 0), -1, 1); th = (q + 1) * np.pi / 4; out[i:i + len(y), 0] += y * np.cos(th); out[i:i + len(y), 1] += y * np.sin(th)
         s.mix(out * gain, WET.get(kind, WET['drums'] if kind in ('timpani', 'taiko', 'cymbal', 'heart') else .38))
 
-    def finish(s, level):
+    def finish(s, level, bright=(('peak', 260, .8, -3), ('peak', 3600, .6, 4), ('low', 15000, .7))):
         """the hall, the loop, the final balance"""
         rng = np.random.default_rng(7); n = int(3.6 * SR); t = np.arange(n) / SR; ir = np.zeros((n, 2))
         for lo, hi, t60, g in ((60, 250, 2.9, .9), (250, 1000, 2.7, 1), (1000, 3500, 2.0, .75), (3500, 9000, 1.1, .4)):
@@ -124,7 +124,7 @@ class Piece:
             for c in (0, 1): ir[int((ms + c * 3.1) * SR / 1000), c] += g * 6
         ir = np.concatenate([np.zeros((int(.022 * SR), 2)), ir]) / np.sqrt((ir ** 2).sum(0).mean()); x = s.dry + .72 * np.stack([fftconvolve(s.wet[:, c], ir[:, c])[:s.n] for c in (0, 1)], 1)
         y = x[:s.len].copy(); tail = x[s.len:]; y[:len(tail)] += tail[:s.len]      # what still rings at the end rings on into the beginning
-        y = np.concatenate([y[-SR:], y]); y = eq(y, ('high', 28, .7), ('peak', 260, .8, -3), ('peak', 3600, .6, 4), ('low', 15000, .7))[SR:]
+        y = np.concatenate([y[-SR:], y]); y = eq(y, ('high', 28, .7), *bright)[SR:]
         rms = np.sqrt(np.mean(np.sort((uniform_filter1d((y ** 2).mean(1), SR // 2))[::480])[-len(y) // 960:])); y = y * 10 ** (level / 20) / rms; return np.tanh(y * 1.05) / 1.05 * .97
 
 def string_tone(m, v, rng, secs, tilt, stiff, body, hit, pick=.13):
@@ -145,6 +145,7 @@ def swell_of_metal(m, v, rng):           # a cymbal rising for m tenths of a sec
     up = m / 10; t = np.arange(int((up + 3.5) * SR)) / SR; e = np.where(t < up, (t / up) ** 3, np.exp(-(t - up) * 1.25)); y = eq(rng.normal(0, 1, len(t)), ('high', 2400, .7), ('peak', 5200, 1, 4), ('low', 11000, .6)); return (y * e * v * .11 * np.minimum(1, (up + 3.5 - t) / .4)).astype(F32)
 KINDS = {
     'piano': lambda m, v, r: string_tone(m, v * .82, r, 6.5, .75, .00035, 5.2, .5), 'harp': lambda m, v, r: string_tone(m, v, r, 3.6, 1.05, .00005, 2.6, .25, .29), 'pizz': lambda m, v, r: string_tone(m, v, r, .9, 1.2, .0001, .55, .5, .21),
+    'felt': lambda m, v, r: eq(string_tone(m, v * .6, r, 7.5, 1.5, .0002, 6.5, .12), ('low', 2000, .6)),      # a piano with cloth over the strings
     'celesta': bell, 'spicc': short, 'timpani': skin, 'taiko': lambda m, v, r: skin(m, v, r, 1.6, .9, ((1, 1, 4.5), (1.6, .4, 7), (2.3, .2, 11)), .9, 1500), 'heart': lambda m, v, r: skin(m, v, r, .8, .5, ((1, 1, 9), (1.5, .3, 13)), .12, 300), 'cymbal': swell_of_metal,
 }
 
@@ -188,12 +189,12 @@ def beat(P, kind, pattern, bars, step=.5, at=0, m=38, gain=1, meter=4):
     n = int(meter / step); P.struck(kind, [(at + b * meter + j * step, step, m, int(pattern[(b * n + j) % len(pattern)]) / 9) for b in range(bars) for j in range(n) if pattern[(b * n + j) % len(pattern)] != '.'], gain, .1 if kind == 'taiko' else -.1)
 
 def title():
-    P = Piece(58, 32, slow=.16, dyn=[(0, .5), (7, .58), (14, .72), (18, .8), (22, 1), (24, .62), (32, .48)], seed=1); a, h, T, H = chords(C_THEME), chords(C_HOPE), mel(THEME), mel(HOPE)
-    P.struck('piano', T[:], 1.1, hold=1); P.struck('piano', arp(a[:8], [0, 1, 2, 3, 2, 1, 2, 1], .5, vel=.46) + arp(a[8:], [0, 1, 2, 3, 4, 3, 2, 1], .5, at=32, vel=.5), 1, hold=2.2)
-    bed(P, a[4:8], 16, .4, .7, high=False); bed(P, a[8:], 32, .58); P.line('cello', shift([n for n in T if n[0] >= 32], up=-12), .9, .25)
-    bed(P, h, 64, .8, 1.1); P.line('violins', shift(H, 64), 1.25, -.4); P.line('violins', shift(H, 64, -12), .8, -.3); P.line('horns', mel("D4:4 | E4:4 | C#4:4 | D4:2 F#4:2 | G4:4 | F#4:4 | E4:4 | E4:2 C#4:2", 64, .62), .9, -.15); P.line('ah', voice(h, 3, 4, 64, .5), .5); P.line('ah', voice(h, 2, 4, 64, .5), .4)
-    P.struck('harp', arp(h, [0, 1, 2, 3, 4, 5, 6, 5], .5, at=64, vel=.6), .8, -.3, hold=3); P.struck('timpani', [(60 + i / 4, .25, 45, .12 + .03 * i) for i in range(16)] + [(64, 4, 43, .55), (76, 2, 47, .5), (92, 4, 45, .5)], .5); P.struck('cymbal', [(60.3, 4, 38, .55)], .7)
-    end = [(t - 32 + 96, d, m, v) for t, d, m, v in T if t >= 32]; P.line('violin', end, .8, -.15); P.struck('piano', arp(a[8:], [0, 1, 2, 3, 4, 3, 2, 1], .5, at=96, vel=.52), 1, hold=2.2); bed(P, a[8:], 96, .5, .85); P.struck('celesta', shift(end, up=12, vel=.5), .5, .3); return P.finish(-19.5)
+    """nearly nothing: a few notes, and room to think between them. A menu is heard for a long time, so it never builds and never shines"""
+    P = Piece(50, 20, slow=.1, dyn=[(0, .6), (10, .7), (20, .6)], seed=1); two = chords("D2 A3 F#4 | G2 D3 B3 | B1 F#3 D4 | A1 E3 B3 | G2 D3 B3 | F#2 D3 A3 | E2 B2 G3 | G2 D3 A3 | A1 E3 D4 | D2 A3 E4")
+    P.struck('felt', [(k * 8 + o, 8, c[i], v) for k, c in enumerate(two) for i, o, v in ((0, 0, .44), (1, .12, .42), (2, .26, .4), (1, 4.5, .28))], 1, hold=8)
+    P.struck('felt', mel("-:1 A3:1 F#4:6 | -:1 E4:1 D4:6 | -:1 B3:1 D4:2 F#4:4 | -:2 E4:6 | -:1 B3:1 G4:6 | -:1 F#4:1 A4:6 | -:1 G4:1 E4:2 D4:4 | -:2 B3:6 | -:1 D4:1 E4:6 | -:8", vel=.66), 2.1, .08, hold=5)
+    for inst, i, up, g in (('basses', 0, 0, .1), ('cellos', 1, 0, .22), ('violas', 2, 0, .22)): P.line(inst, voice(two, i, 8, 0, .3, up), g, .15)
+    return P.finish(-31, (('peak', 130, .6, -5), ('low', 3400, .6)))
 def forest():
     P = Piece(76, 24, slow=.07, dyn=[(0, .55), (8, .68), (15, .7), (20, .95), (24, .6)], seed=2); a, h, T, H = chords(C_THEME), chords(C_HOPE), mel(THEME), mel(HOPE)
     P.struck('harp', arp(a + h, [0, 1, 2, 3, 4, 3, 2, 1, 2, 3, 4, 5], 1 / 3, vel=.62), 1.15, -.35, hold=2); bed(P, a[:8], 0, .42, .85, high=False); bed(P, a[8:], 32, .55); bed(P, h, 64, .72, 1.05)
