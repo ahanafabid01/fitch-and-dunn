@@ -1,6 +1,6 @@
 """Builds Hollowbright's models and animation in Blender.
 
-    python tools/build.py [heroes creatures world] [--live] [--preview folder]
+    python tools/build.py [heroes creatures world boss river] [--live] [--preview folder]
 
 --live opens a visible Blender window so the work can be watched. Each group becomes
 assets/<group>.js: a GLB wrapped in base64, because file:// pages may not fetch files.
@@ -10,7 +10,7 @@ import base64, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "..", "assets")
 BLENDER = r"F:\SteamLibrary\steamapps\common\Blender\blender.exe"
-GROUPS = ["heroes", "creatures", "world"]
+GROUPS = ["heroes", "creatures", "world", "boss", "river"]
 
 
 def outside():

@@ -13,7 +13,9 @@ const emit = (k, x, y, more) => S.events.push({ k, x, y, ...more });
 const near = (a, b, r) => Math.abs(a.x - b.x) < r;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-function groundAt(x) {
+// the deck counts as ground wherever the boat is
+function groundAt(x) { const B = S.boat; return B && Math.abs(x - B.x) < B.l ? B.y : landAt(x); }
+function landAt(x) {
   for (const s of LEVEL.spans) if (x >= s[0][0] && x <= s[s.length - 1][0]) {
     let i = 1; while (s[i][0] < x) i++;
     const [x0, y0] = s[i - 1], [x1, y1] = s[i];
@@ -24,8 +26,9 @@ function groundAt(x) {
 const newBody = (kind, x) => ({ kind, x, y: groundAt(x), vx: 0, vy: 0, face: 1, ground: true, on: null, coyote: 0, buffer: 0, cool: 0, act: '', actT: 0, glide: false, push: 0, brace: null, held: false, gone: 0, inv: 0, wait: false, max: kind === 'fitch' ? 4 : 5, hp: kind === 'fitch' ? 4 : 5, want: 0, dash: 0, dcool: 0, aired: 0, combo: -1, combT: 0, think: 0, ...BODY[kind] });
 
 function reset(solo = false, cp = 0) {
-  Object.assign(S, { t: 0, solo, lead: 1, events: [], cp, motes: 0, on: {}, frozen: 0, mode: cp ? 'play' : 'heist', modeT: 0, retry: 0, hidden: false, trail: [], eye: null, hunt: null, boss: null, flash: 0, calm: 1, cradle: false });
+  Object.assign(S, { t: 0, solo, lead: 1, events: [], cp, motes: 0, on: {}, frozen: 0, mode: cp ? 'play' : 'heist', modeT: 0, retry: 0, hidden: false, trail: [], eye: null, hunt: null, boss: null, flash: 0, calm: 1, cradle: false, tier: undefined, met: undefined });
   for (const k of ['lifts', 'bowls', 'buttons', 'gates', 'cracks', 'boulders', 'blooms', 'lilies', 'bouncers', 'planks']) S[k] = LEVEL[k].map(o => ({ ...o }));
+  S.drift = LEVEL.river.drift.map(([x, k]) => ({ x, k, done: false })); moor(LEVEL.checkpoints[cp]);
   for (const l of S.lifts) { l.w = 2.8; l.t = 0; l.drive = 0; l.k = 0; placeLift(l); l.dx = l.dy = 0; }
   for (const b of S.boulders) { b.vy = 0; b.x0 = b.x; b.hw = .92; b.h = 1.65; }
   for (const b of S.blooms) { b.open = 0; b.w = 2.5; b.top = b.y + .25; }
@@ -42,7 +45,7 @@ function reset(solo = false, cp = 0) {
   if (S.on.twinA && S.on.twinB) S.on.twin = true;
   for (const c of S.cracks) if (c.x < cx) c.broken = true;
   if (cx > 98) S.boulders[0].x = 96.6;
-  if (cx > 266) { S.boulders[1].x = 266; }
+  if (cx > 566) { S.boulders[1].x = 566; }
   for (const b of S.boulders) b.y = groundAt(b.x);
   S.woke = cx > LEVEL.rekindle; S.cradle = cx > LEVEL.fall && !S.woke;
   if (cp) placeAt(cx);
@@ -55,7 +58,7 @@ function placeAt(x) {
 }
 function retry() {     // both lost, or caught: the world breathes in and returns you to the last safe place
   const cx = LEVEL.checkpoints[S.cp];
-  S.hunt = S.eye = null;
+  S.hunt = S.eye = null; moor(cx);
   for (const p of S.planks) if (p.x > cx) { p.top = p.y; p.fall = 0; p.vy = 0; }
   for (const l of S.lilies) l.sink = 0;
   S.fight = null; S.bolts = []; S.foes = S.foes.filter(f => f.home); for (const b of S.bodies) b.hp = b.max;
@@ -128,14 +131,14 @@ function moveBody(b, ix, jump, jumpHeld) {
   if (b.vy <= 0 && b.y <= top + stick) {
     if (!was && b.vy < -5) emit('land', b.x, top, { who: b.kind, hard: -b.vy });
     b.y = top; if (!(b.dash > 0)) { b.vy = 0; b.comet = false; } b.ground = true; b.aired = 0; b.on = owner; b.coyote = .1;
-    if (!owner && groundAt(b.x - 1.2) > top - 1 && groundAt(b.x + 1.2) > top - 1 && !S.foes.some(g => !g.dead && near(g, b, 3))) b.safe = { x: b.x };
+    if (!owner && !S.boat.sail && groundAt(b.x - 1.2) > top - 1 && groundAt(b.x + 1.2) > top - 1 && !S.foes.some(g => !g.dead && near(g, b, 3))) b.safe = { x: b.x };
   } else if (was) b.on = null;
   if (b.ground) for (const o of S.bouncers) if (near(b, o, 1) && Math.abs(b.y - groundAt(o.x)) < .3) { b.vy = 17.6; b.ground = false; b.coyote = 0; b.flung = true; o.squash = 1; emit('bounce', o.x, o.y); }
 
-  const drown = LEVEL.water.from < b.x && b.x < LEVEL.water.to && b.y < LEVEL.water.y - .5 && b.y > -3 && b.x < 221;
+  const drown = LEVEL.water.from < b.x && b.x < LEVEL.water.to && b.y < LEVEL.water.y - .5 && b.y > -3 && (b.x < 221 || b.x > LEVEL.river.from);
   if ((drown || b.y < lowest(b.x)) && !b.gone && S.mode === 'play') lose(b, drown ? 'splash' : 'fell');
 }
-function lowest(x) { return (x > 452 ? -22 : x > 330 ? -4 : x > 238 ? -12 : -6); }
+function lowest(x) { return (x > 752 ? -22 : x > 630 ? -4 : x > 538 ? -12 : -6); }
 
 // nobody dies: a lost friend becomes a wisp and drifts back to the other
 // how the giant finishes someone it has caught: any of these, but never the same one twice running
@@ -163,8 +166,9 @@ function fitchActs(n) {
   n.cool = .85; n.act = 'pulse'; n.actT = .55; emit('pulse', n.x, n.y + .7);
   const R = 5.6, hit = (o, dy = 0) => Math.hypot(o.x - n.x, (o.y + dy) - n.y - .6) < R;
   for (const b of S.blooms) if (hit(b)) { if (!b.open) emit('bloom', b.x, b.y); b.open = 9; }
+  for (const o of S.drift) if (!o.done && /lamp|thorns/.test(o.k) && Math.abs(o.x - n.x) < 6.2) { o.done = true; emit(o.k === 'lamp' ? 'lampon' : 'burn', o.x, LEVEL.river.deck + 1); if (o.k === 'lamp') mend(); }
   for (const b of S.bowls) if (!b.done && hit(b, 1)) { b.done = true; S.on[b.id] = true; emit('bowl', b.x, b.y + 1.4); }
-  for (const f of S.foes) if (!f.dead && hit(f, .4)) { f.lit = 3; if (!f.numb) { f.stun = f.armor ? .9 : f.home ? 4 : 2; f.numb = 5; f.vx = 0; f.st = 'prowl'; f.t = 0; emit('stun', f.x, f.y); } }
+  for (const f of S.foes) if (!f.dead && hit(f, .4)) { f.lit = 3; if (f.k === 'stoker') { choke(f); continue; } if (!f.numb) { f.stun = f.armor ? .9 : f.home ? 4 : 2; f.numb = 5; f.vx = 0; f.st = 'prowl'; f.t = 0; emit('stun', f.x, f.y); } }
   const b = S.dunn; if (!b.gone && b.hp < b.max && S.t > (n.mend || 0) && Math.hypot(b.x - n.x, b.y - n.y) < 2.4) { b.hp++; n.mend = S.t + 5; emit('heal', b.x, b.y + 1, { who: 'dunn' }); }   // close by, her light mends him
   const B = S.boss;
   if (B && B.state === 'pinned' && Math.hypot(B.cx - n.x, B.chest - n.y - .6) < 2.6) {
@@ -181,7 +185,7 @@ function dunnActs(b) {
   const g = gateBy(b, 1.9); if (g && b.ground) return grab(b, g);
   if (b.carry && atCrack(b)) letGo(-b.face * 2.5, 4);
   if (b.carry) {
-    if (n.heldT < LIFT) return false;
+    if (n.heldT < LIFT) return false; if (nearest(b, 11, f => f.st === 'last')) return dunnStrikes(b, 0);
     let vx = 0, vy = 14.6, y0 = b.y + HOLD; const ledge = b.x > 38 && b.x < 50; if (ledge && !S.on.bowl1) b.face = 1;
     if (B && B.state === 'pinned') { vy = 15; vx = clamp((B.cx - b.x) / .52, -8, 8); b.face = Math.sign(vx) || b.face; }      // straight up to its chest
     else if (ledge && b.face > 0) vx = clamp((51.7 - b.x) / ((vy + Math.sqrt(vy * vy - 2 * GRAV * (3.5 - y0))) / GRAV), 4, 13);      // from anywhere below, up onto the ledge
@@ -201,7 +205,9 @@ function carryAlong() {
   const n = S.fitch, c = S.dunn; if (!n.held) return; n.heldT = (n.heldT ?? 9) + DT; const k = S.cradle ? 1 : clamp(n.heldT / LIFT, 0, 1), e = k * k * (3 - 2 * k), mix = (a, b) => (a || 0) * (1 - e) + b * e;
   n.x = c.x + mix(n.fx, c.face * (S.cradle ? .45 : 0)); n.y = c.y + mix(n.fy, S.cradle ? .8 : HOLD); n.face = c.face; n.ground = false;
 }
-function smash(b) { for (const c of S.cracks) if (!c.broken && atCrack(b, 3.2)) { c.broken = true; emit('crack', c.x, c.y + 1.6); } }
+function smash(b) { for (const o of S.drift) if (!o.done && o.k === 'logs' && o.x > b.x && o.x - b.x < 3.6) { o.done = true; emit('logs', o.x, LEVEL.river.deck + .3); }
+  if (S.boat.act === 'slam' && S.boat.t > 1.15 && S.boat.t < 2.1 && Math.abs(S.boat.x + S.boat.m - b.x) < 2.6) { sulk(); emit('sting', S.boat.x + S.boat.m, S.boat.y + .8); mend(); }
+  for (const c of S.cracks) if (!c.broken && atCrack(b, 3.2)) { c.broken = true; emit('crack', c.x, c.y + 1.6); } }
 function slamLands(b) {
   const x = b.x + b.face * 1.1; emit('slam', x, b.y);
   smash(b);
@@ -214,25 +220,28 @@ function slamLands(b) {
 //  gloom  leaps. Jam it (dash or pulse) and Dunn's blows double; launched into the air, Fitch's dashes double.
 //  husk   stone armour that only Dunn can break; the core inside burns only under Fitch's light.
 //  shade  flies and spits. Out of his reach: she dashes up to it, pulses it down, he punches the bolts back, or throws her.
-const FOE = { gloom: { hp: 4, h: .8, r: .5 }, husk: { hp: 8, h: 2.1, r: .8, armor: 4 }, shade: { hp: 3, h: .8, r: .5 } };
+//  stoker the boss, below.
+const FOE = { claw: { hp: 9, h: 2.2, r: 1.2, armor: 8 }, stoker: { hp: 54, h: 3.2, r: 1.5, armor: 13 }, gloom: { hp: 4, h: .8, r: .5 }, husk: { hp: 8, h: 2.1, r: .8, armor: 4 }, shade: { hp: 3, h: .8, r: .5 } };
 const newFoe = (k, x, a, b) => ({ k, armor: 0, ...FOE[k], max: FOE[k].hp, x, y: groundAt(x), a, b, vx: 0, vy: 0, dir: -1, st: 'rise', t: 0, stun: 0, lit: 0, numb: 0, hurt: 0, open: 0, pause: .4, air: false, dead: false });
 const chance = () => (S.rnd = S.rnd * 16807 % 2147483647) / 2147483647;
-const foes = () => S.foes.filter(f => !f.dead && (f.st !== 'rise' || f.t > .45));
+const foes = () => S.foes.filter(f => !f.dead && (f.k === 'stoker' ? !/rise|roar|dying/.test(f.st) : f.st !== 'rise' || f.t > .45));
 const setFoe = (f, st) => { f.st = st; f.t = 0; };
 
 function strike(f, dmg, o) {
-  const light = o.by === 'fitch', x = f.x, y = f.y + f.h * .6;
+  const light = o.by === 'fitch', x = f.x, y = f.y + f.h * .6, big = /stoker|claw/.test(f.k);
+  if (f.st === 'last') { if (!o.comet && !(S.solo && !S.lead && light)) return emit('clink', x, y); setFoe(f, 'dying'); f.waves = []; S.bolts = []; for (const q of S.foes) if (q !== f && q.fight && !q.dead) { q.dead = true; emit('foedead', q.x, q.y + .4, { kind: q.k }); } return emit('dying', x, y); }      // only the two of them together can finish it
   if (f.armor > 0) {
     if (light && !o.comet) { f.lit = 3; return emit('clink', x, y); }
-    f.armor -= o.comet ? 3 : o.heavy ? 2 : 1; f.hurt = .2; f.vx = o.dir * 1.5; emit('chip', x, y, { left: f.armor });
-    if (f.armor <= 0) { f.armor = 0; f.open = 6; f.stun = 0; setFoe(f, 'reel'); emit('shatter', x, y); }
+    f.armor -= o.comet ? 3 : o.heavy ? 2 : 1; f.hurt = .2; f.vx = big ? 0 : o.dir * 1.5; emit('chip', x, y, { left: f.armor });
+    if (f.armor <= 0) { f.armor = 0; f.open = big ? 6.5 : 6; f.stun = 0; f.y = groundAt(f.x); f.waves = []; setFoe(f, 'reel'); emit('shatter', x, y, { big }); if (big) mend(); }
     return;
   }
   let duo = false;
-  if (f.k === 'husk') { duo = light; dmg *= light ? 2 : .5; } else if (light ? f.air : f.lit > 0 || f.stun > 0) { duo = true; dmg *= 2; }
+  if (f.k === 'husk' || big) { duo = light; dmg *= light ? 2 : .5; } else if (light ? f.air : f.lit > 0 || f.stun > 0) { duo = true; dmg *= 2; }
   if (light) f.lit = 3;
-  f.hp -= dmg; f.hurt = .22; f.vx = o.dir * (o.heavy ? 6.5 : 3); if (f.k !== 'husk') { setFoe(f, 'reel'); if (o.up) { f.vy = o.up; f.air = true; } else if (f.air) f.vy = Math.max(f.vy, 4); }
+  f.hp -= dmg; f.hurt = .22; f.vx = big ? 0 : o.dir * (o.heavy ? 6.5 : 3); if (f.k !== 'husk' && !big) { setFoe(f, 'reel'); if (o.up) { f.vy = o.up; f.air = true; } else if (f.air) f.vy = Math.max(f.vy, 4); }
   emit('hit', x, y, { by: o.by, duo, heavy: o.heavy || o.comet, kind: f.k, dir: o.dir });
+  if (f.k === 'stoker') return stage(f);
   if (f.hp <= 0) {
     f.dead = true; emit('foedead', x, y, { kind: f.k }); const b = S.bodies.filter(b => !b.gone).sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
     if (++S.kills % 2 === 0 && b && b.hp < b.max) { b.hp++; emit('heal', b.x, b.y + b.h * .6, { who: b.kind, x0: x, y0: y }); }
@@ -263,21 +272,23 @@ function cut(n) {       // whatever she passes through
 function dunnStrikes(b, ix) {
   if (b.brace || b.held || b.act) return false;
   const f = nearest(b, b.carry ? 11 : 3.2); if (f && !ix) b.face = Math.sign(f.x - b.x) || b.face;
+  if (b.carry && !f) return dunnActs(b) !== false;      // nobody to throw her at: the same throw as his action, up
   if (b.carry) {        // with Fitch on his shoulders the punch becomes a throw, straight at them
     const n = S.fitch; b.act = 'throw'; b.actT = .4; b.cool = .4; letGo(0, 0, { x: b.x + b.face * .3, y: b.y + 1.5, aired: 0, dcool: 0, toss: S.boss ? 0 : b.face * n.run });
-    const dx = f ? f.x - n.x : b.face, dy = f ? f.y + f.h * .5 - n.y - .5 : 0, d = Math.hypot(dx, dy) || 1; launch(n, dx / d, dy / d, 21, f ? (d + 1.5) / 21 : .33); n.comet = true; n.act = 'dash'; n.actT = n.dash; emit('hurl', n.x, n.y, { dir: b.face }); return true;
+    const dx = f.x - n.x, dy = f.y + f.h * .5 - n.y - .5, d = Math.hypot(dx, dy) || 1; launch(n, dx / d, dy / d, 21, (d + 1.5) / 21); n.comet = true; n.act = 'dash'; n.actT = n.dash; emit('hurl', n.x, n.y, { dir: b.face }); return true;
   }
   b.combo = b.combT > 0 ? (b.combo + 1) % 3 : 0; const c = b.combo; b.act = 'punch'; b.actT = [.3, .3, .5][c]; b.hit = [.1, .1, .18][c]; b.combT = b.actT + .4; b.vx = b.face * [4, 4, 5.5][c]; emit('swing', b.x + b.face, b.y + 1, { n: c }); return true;
 }
 function punchLands(b) {
   const c = b.combo, reach = c === 2 ? 2.5 : 2.1; smash(b);
   for (const f of foes()) { const d = (f.x - b.x) * b.face; if (d > -.6 && d < reach + f.r * .5 && f.y < b.y + 2.3 && f.y + f.h > b.y - .4) strike(f, c === 2 ? 2 : 1, { by: 'dunn', dir: b.face, heavy: c === 2, up: c === 2 ? 10 : 0 }); }
-  for (const q of S.bolts) { const d = (q.x - b.x) * b.face; if (!q.mine && d > -.7 && d < 2.8 && Math.abs(q.y - b.y - 1) < 1.9) { const f = nearest(b, 14, f => f.k === 'shade') || nearest(b, 14), v = f ? Math.hypot(f.x - q.x, f.y + .4 - q.y) || 1 : 1; q.mine = true; q.t = 0; q.vx = f ? (f.x - q.x) / v * 15 : b.face * 15; q.vy = f ? (f.y + .4 - q.y) / v * 15 : 0; emit('parry', q.x, q.y); } }
+  for (const q of S.bolts) { const d = (q.x - b.x) * b.face; if (!q.mine && d > -.9 && d < 2.8 && Math.abs(q.y - b.y - 1) < 1.9) { if (S.boat.giant) { Object.assign(q, { mine: true, back: true, t: 0, g: 0, vx: (S.boat.x + 1 - q.x) / .5, vy: 13 }); emit('parry', q.x, q.y); continue; } const f = nearest(b, 14, f => f.k === 'shade') || nearest(b, 14), v = f ? Math.hypot(f.x - q.x, f.y + .4 - q.y) || 1 : 1; q.mine = true; q.t = q.g = 0; q.vx = f ? (f.x - q.x) / v * 15 : b.face * 15; q.vy = f ? (f.y + .4 - q.y) / v * 15 : 0; emit('parry', q.x, q.y); } }
 }
 function stepFoes() {
   const prey = S.bodies.filter(b => !b.gone && !b.held); let busy = S.foes.filter(f => !f.dead && !f.home && (f.st === 'wind' || f.st === 'leap')).length;
   for (const f of S.foes) if (!f.dead) {
     f.t += DT; for (const k of ['lit', 'numb', 'hurt', 'stun']) f[k] = Math.max(0, f[k] - DT);
+    if (f.k === 'stoker') { stepStoker(f, prey); continue; } if (f.k === 'claw') { stepClaw(f, prey); continue; }
     const g = groundAt(f.x), fly = f.k === 'shade' && !f.stun && f.st !== 'rise', p = prey.slice().sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))[0];
     if (!fly || f.air) { f.vy -= GRAV * .8 * DT; f.y += f.vy * DT; if (f.y <= g) { f.y = g; f.vy = 0; f.air = false; } }
     f.x = clamp(f.x + f.vx * DT, f.a + .5, f.b - .5);
@@ -303,12 +314,120 @@ function stepFoes() {
     } else if (f.st === 'rest') { go(0); if (f.t > (f.k === 'husk' ? 1.1 : .8)) { setFoe(f, 'prowl'); f.pause = .35 + chance() * 1.1; } }
   }
   for (const q of S.bolts) {
-    q.t += DT; q.x += q.vx * DT; q.y += q.vy * DT; if (q.t > 3 || q.y < groundAt(q.x)) { q.dead = true; emit('fizz', q.x, q.y); continue; }
+    if (q.back && q.t > .5) { q.dead = true; emit('eyehit', q.x, q.y); sulk(); mend(); continue; }
+    q.t += DT; q.vy -= (q.g || 0) * DT; q.x += q.vx * DT; q.y += q.vy * DT; if (q.t > 3 || q.y < groundAt(q.x)) { q.dead = true; if (q.g) { emit('coalhit', q.x, groundAt(q.x)); for (const b of prey) if (Math.abs(b.x - q.x) < .85 && b.y < q.y + .9) hurt(b, 1, q.x); continue; } emit('fizz', q.x, q.y); continue; }
     if (q.mine) { const f = foes().find(f => Math.hypot(f.x - q.x, f.y + f.h * .5 - q.y) < f.r + .5); if (f) { q.dead = true; strike(f, 2, { by: 'dunn', dir: Math.sign(q.vx), heavy: true }); } }
     else { const b = prey.find(b => Math.abs(b.x - q.x) < b.hw + .22 && q.y > b.y && q.y < b.y + b.h); if (b) { q.dead = true; if (!(b.dash > 0)) hurt(b, 1, q.x - q.vx); } }
   }
   S.bolts = S.bolts.filter(q => !q.dead); if (S.foes.length > 40) S.foes = S.foes.filter(f => !f.dead);
   for (const b of S.bodies) { b.calm = (b.calm || 0) + DT; if (!S.fight && b.calm > 2.4 && b.hp < b.max && !b.gone) { b.hp++; b.calm = .8; } }
+}
+// ---- the Stoker. His fists break its plates, her light burns the furnace behind them: three times over, wilder each time. Then he throws her in.
+// Every attack can be seen coming. TELL: [when it lands, when it is over], in seconds; the animations in tools/make_boss.py keep the same time.
+const TELL = { pound: [.95, 2.1], sweep: [.7, 1.75], breath: [1.15, 3.4], coals: [.8, 2.4], leap: [1.5, 2.3] }, PLATES = [13, 16, 19];
+const mend = () => { for (const b of S.bodies) if (!b.gone && b.hp < b.max) { b.hp++; emit('heal', b.x, b.y + b.h * .6, { who: b.kind }); } };
+function stage(f) {
+  const floor = f.max * (2 - f.tier) / 3; if (f.hp > floor) return; f.hp = floor; f.open = 0; f.waves = [];
+  if (f.tier === 2) { setFoe(f, 'last'); return emit('last', f.x, f.y + 2); }
+  S.tier = ++f.tier; f.armor = PLATES[f.tier]; setFoe(f, 'roar'); mend(); emit('tier', f.x, f.y + 2, { n: f.tier });
+}
+function choke(f) {      // her light down its throat as it breathes in: the fire goes the wrong way
+  if (f.st !== 'breath' || f.t > TELL.breath[0] + .1) return; emit('choke', f.x + f.dir * 1.4, f.y + 2.3); setFoe(f, 'flinch'); f.armor = Math.max(1, f.armor - 3); f.hurt = .3;
+}
+const ahead = (f, b) => (b.x - f.x) * f.dir;
+function stepStoker(f, prey) {
+  if (f.tier === undefined) { f.tier = S.tier || 0; f.hp = f.max * (1 - f.tier / 3); f.armor = PLATES[f.tier]; f.waves = []; f.n = 0; f.pause = .5; if (S.tier !== undefined && S.met) f.t = .7; S.met = true; emit('boss', f.x, f.y); }
+  const q = DT * (/rise|dying|roar|reel|last/.test(f.st) ? 1 : 1 + .13 * f.tier), at = s => f.t >= s && f.t - q < s; f.t += q - DT; const g = groundAt(f.x), st = f.st;
+  const hit = (test, high, from = f.x) => { for (const b of prey) if (test(b) && b.y < g + high) hurt(b, 1, from); }, wave = x => { for (const d of [-1, 1]) f.waves.push({ x: x + d * .6, d, t: 0 }); }, done = () => { setFoe(f, 'prowl'); f.pause = 1.15 - .28 * f.tier + chance() * .5; };
+  for (const w of f.waves) { w.t += DT; w.x += w.d * 8.4 * DT; for (const b of prey) if (Math.abs(b.x - w.x) < .5 && b.y < groundAt(w.x) + .45) hurt(b, 1, w.x - w.d); } if (f.waves.length) f.waves = f.waves.filter(w => w.t < 1.25 && w.x > f.a && w.x < f.b);
+  f.vx = 0;
+  if (st === 'rise') { f.y = f.t < 1.1 ? g + 24 * (1 - (f.t / 1.1) ** 2) : g; if (at(1.1)) { emit('bland', f.x, g, { k: 1 }); hit(b => Math.abs(b.x - f.x) < 2, 1.5); } if (at(2)) emit('broar', f.x, g + 4); if (f.t > 3.4) done(); return; }
+  f.y = g;
+  if (st === 'last') return;
+  if (st === 'dying') { if (f.t > 3.2) { f.dead = true; S.tier = S.met = undefined; emit('foedead', f.x, g + 2, { kind: f.k }); } return; }
+  if (st === 'reel') { if ((f.open -= DT) <= 0) { f.open = 0; f.armor = Math.ceil(PLATES[f.tier] * .6); emit('regrow', f.x, g + 2); done(); } return; }
+  if (st === 'flinch') { if (f.t > 1) done(); return; }
+  if (st === 'roar') {      // it blows them back, and calls for help
+    if (at(.55)) { emit('broar', f.x, g + 4, { k: 1 }); for (const b of prey) if (Math.abs(b.x - f.x) < 6) { b.vx = (Math.sign(b.x - f.x) || 1) * 11; b.vy = 6; b.ground = false; } }
+    if (at(1.4)) for (const s of [.12, .88]) { const m = newFoe('gloom', f.a + s * (f.b - f.a), f.a, f.b); m.fight = true; S.foes.push(m); emit('rise', m.x, m.y, { kind: 'gloom' }); }
+    if (f.t > 2.2) done(); return;
+  }
+  const p = prey[f.n % prey.length]; if (!p) { if (st !== 'prowl') done(); return; } const dx = p.x - f.x, d = Math.abs(dx), to = Math.sign(dx) || f.dir;
+  if (st === 'prowl') {
+    f.dir = to; if (d > 2.8) f.vx = to * (1.7 + .6 * f.tier); f.x = clamp(f.x + f.vx * DT, f.a + 2, f.b - 2);
+    if (f.t < f.pause) return; const all = (d < 4.8 ? ['pound', 'sweep', 'breath'] : ['breath', 'leap']).concat(f.tier ? ['coals', 'leap'] : []).filter(k => k !== f.was);
+    f.was = all[Math.floor(chance() * all.length)]; f.n++; f.mx = p.x; setFoe(f, f.was); return emit('tell', f.x, g + 3, { a: f.was });
+  }
+  if (f.t < TELL[st][0] * .5 && st !== 'coals') f.dir = to;
+  if (st === 'pound') { if (f.t < .5) f.mx = clamp(f.x + f.dir * clamp(d, 1.8, 3), f.a, f.b); if (at(.95)) { emit('pound', f.mx, g); hit(b => Math.abs(b.x - f.mx) < 1.25, 1.6, f.mx); wave(f.mx); } }
+  if (st === 'sweep') { if (at(.7)) emit('bsweep', f.x + f.dir * 2, g + 1, { dir: f.dir }); if (f.t > .74 && f.t < .98) hit(b => ahead(f, b) > -.4 && ahead(f, b) < 4.1, .85); }
+  if (st === 'breath') { if (at(.2)) emit('inhale', f.x, g + 2); if (at(1.15)) emit('flame', f.x + f.dir * 3, g + 1.5); f.reach = f.t > 1.15 && f.t < 2.65 ? 7.4 * Math.min(1, (f.t - 1.15) / .4) : 0; if (f.reach) hit(b => ahead(f, b) > .9 && ahead(f, b) < f.reach, 2.1); }
+  if (st === 'coals') for (let i = 0; i < 3 + f.tier; i++) if (at(.8 + i * .25)) {      // lobbed one by one; he can punch them straight back
+    const o = prey[i % prey.length], x = f.x - f.dir * .7, y = g + 5.4, tx = clamp(o.x + (i ? (chance() - .5) * 4 : 0), f.a, f.b), T = 1.15; S.bolts.push({ x, y, vx: (tx - x) / T, vy: (g + .3 - y) / T + 8 * T, g: 16, t: 0, mine: false }); emit('coal', x, y);
+  }
+  if (st === 'leap') {
+    if (at(.6)) { f.x0 = f.x; f.mx = clamp(p.x, f.a + 2, f.b - 2); emit('bleap', f.x, g); } if (f.t > .6 && f.t < 1.5) { const k = (f.t - .6) / .9; f.x = f.x0 + (f.mx - f.x0) * k; f.y = groundAt(f.x) + Math.sin(k * Math.PI) * 5.6; }
+    if (at(1.5)) { f.x = f.mx; f.y = groundAt(f.x); emit('bland', f.x, f.y); hit(b => Math.abs(b.x - f.x) < 1.9, 1.5); wave(f.x); }
+  }
+  if (f.t > TELL[st][1]) done();
+}
+// ---- the crossing. Both aboard and the lamp lit, the boat goes; from then on the deck is the whole world and the river brings the trouble.
+//  logs stop the boat until Dunn breaks them, thorns until Fitch burns them; a trunk has to be jumped. Her light opens the floating lamps, and those mend you both.
+//  the giant: slam (get out from under it; hit the claw while it is down), rake (jump), shots (keep moving), rocks (Dunn can send them back), grab (his fists, then her light).
+const HIT = { slam: 1.15 }, SPAN = { rise: 3.6, slam: 2.5, rake: 2.4, shots: 3, rocks: 3.3, sulk: 1.5, grab: 1e9 }, SHOTS = [.95, 1.6, 2.25];
+function moor(cx) {      // where the boat waits for this checkpoint
+  const R = LEVEL.river, on = cx > R.from && cx < R.lip, past = cx >= R.lip; S.boat = { x: on ? cx : past ? R.land - 3 : R.dock, y: past ? -4.2 : R.deck, l: past ? 0 : 4.6, dx: 0, v: on ? 4 : 0, sail: on, giant: on && cx > R.meet, act: '', t: 0, m: 0, side: 1, n: on ? R.beats.filter(b => b[0] < cx + 1).length : 0, idle: 0, was: '', stop: '' };
+  for (const o of S.drift) o.done = past || on && o.x < cx + 6;
+}
+const aboard = b => Math.abs(b.x - S.boat.x) < S.boat.l, sulk = () => { if (S.boat.act !== 'grab') { S.boat.act = 'sulk'; S.boat.t = 0; } };
+function stepRiver() {
+  const B = S.boat, R = LEVEL.river, prey = S.bodies.filter(b => !b.gone && !b.held); B.dx = 0; if (!B.l) return;
+  if (!B.sail) { if (S.on.ferry && S.bodies.every(b => !b.gone && (b.held || b.ground) && b.x > B.x - B.l + .5)) { B.sail = true; S.trail = []; for (const b of S.bodies) b.path = b.safe = null; emit('sail', B.x, B.y); } return; }
+  const jam = S.drift.find(o => !o.done && /logs|thorns/.test(o.k) && B.x + B.l > o.x - .7), claw = S.foes.find(f => f.k === 'claw' && !f.dead), stop = claw ? 'claw' : jam ? jam.k : ''; if (stop && stop !== B.stop) emit(claw ? 'held' : 'bump', B.x + (claw ? -B.l : B.l), B.y, { how: stop }); B.stop = stop;
+  B.v += clamp((stop ? 0 : B.n >= R.beats.length ? 7.5 : B.giant ? 4.4 : 3.9) - B.v, (stop ? -14 : -3) * DT, 2.2 * DT); B.dx = B.v * DT; B.x += B.dx; S.trail = [];
+  for (const b of S.bodies) { b.x += B.dx; if (b.fell) b.fell.x += B.dx; } for (const q of S.bolts) q.x += B.dx; for (const f of S.foes) if (f.deck) { f.x += B.dx; f.a = B.x - B.l; f.b = B.x + B.l; }
+  for (const o of S.drift) if (o.k === 'trunk' && !o.done) { for (const b of prey) if (Math.abs(b.x - o.x) < .5 && b.y < B.y + .75) hurt(b, 1, o.x + 1); if (o.x < B.x - B.l - 1) o.done = true; }
+  if (B.x > R.lip) { enter('falls'); S.foes = S.foes.filter(f => !f.deck); S.bolts = []; B.act = ''; S.retry = 0; for (const b of S.bodies) Object.assign(b, { gone: 0, held: false, carry: false, fell: null, puppet: true, off: b.gone ? 0 : b.x - B.x }); emit('falls', B.x, B.y); return; }
+  B.t += DT; if (B.act && B.t > SPAN[B.act]) { B.act = ''; B.t = 0; } if (S.retry) return;
+  if (!B.act) {
+    const next = R.beats[B.n]; B.idle = stop && !claw && B.giant ? B.idle + DT : 0;
+    let k = next && B.x >= next[0] && !stop ? (B.n++, next[1]) : B.idle > 1.7 ? 'any' : ''; if (k === 'any') { const c = ['slam', 'rake', 'shots'].filter(q => q !== B.was); k = c[Math.floor(chance() * c.length)]; }
+    if (k) { B.act = B.was = k; B.t = 0; B.idle = 0; B.side = chance() < .5 ? -1 : 1; B.p = Math.floor(chance() * 2); if (k === 'rise') B.giant = true; emit('river', B.x, B.y, { a: k }); }
+    if (k === 'board') { B.act = ''; for (const s of [-1, 1]) { const f = newFoe('gloom', B.x + s * 3.4, B.x - B.l, B.x + B.l); f.deck = true; S.foes.push(f); emit('rise', f.x, f.y, { kind: 'gloom' }); } }
+    if (k === 'grab') { const f = newFoe('claw', B.x - B.l + 1, B.x - B.l, B.x + B.l); f.deck = true; f.waves = []; S.foes.push(f); }
+  }
+  const p = prey[B.p % prey.length], at = s => B.t >= s && B.t - DT < s, hit = (r, high) => { for (const b of prey) if (Math.abs(b.x - B.x - B.m) < r && b.y < B.y + high) hurt(b, 1, B.x + B.m); }; if (!p) return;
+  const follow = v => { B.m += clamp(clamp(p.x - B.x, -3.6, 3.6) - B.m, -v * DT, v * DT); };
+  if (B.act === 'slam') { if (B.t < .7) follow(14); if (at(HIT.slam)) { emit('rslam', B.x + B.m, B.y); hit(1.5, 2.4); } }
+  if (B.act === 'rake') { B.m = B.side * (6 - 12 * clamp((B.t - 1) / .85, 0, 1)); if (at(1)) emit('rrake', B.x + B.m, B.y, { dir: -B.side }); if (B.t > 1 && B.t < 1.85) hit(.8, .95); }
+  if (B.act === 'shots') { const i = SHOTS.findIndex(s => B.t < s + .05); if (i >= 0) { const q = prey[(B.p + i) % prey.length]; if (B.t < SHOTS[i] - .3) B.m += clamp(clamp(q.x - B.x, -4.2, 4.2) - B.m, -26 * DT, 26 * DT); if (at(SHOTS[i])) { emit('rshot', B.x + B.m, B.y); hit(1.1, 2.6); } } }
+  if (B.act === 'rocks') for (let i = 0; i < 3; i++) if (at(.75 + i * .75)) { const q = prey[(B.p + i) % prey.length], T = 1.25, x = B.x + 1, y = B.y + 8.5; S.bolts.push({ x, y, vx: (clamp(q.x, B.x - 3.8, B.x + 3.8) - x) / T, vy: (.4 - 8.5) / T + 7 * T, g: 14, t: 0, mine: false, rock: true }); emit('rthrow', x, y); }
+}
+function stepClaw(f, prey) {      // it has the stern. Every few seconds it wrenches, and the shock runs down the deck
+  f.y = groundAt(f.x); f.vx = 0; const g = f.y; if (f.open && (f.open -= DT) <= 0) { f.open = 0; f.armor = 4; setFoe(f, 'prowl'); emit('regrow', f.x, g + 1); }
+  if (f.st !== 'reel' && f.t > 3) { f.t = 0; f.st = 'prowl'; f.waves.push({ x: f.x + 1.2, d: 1, t: 0 }); emit('wrench', f.x, g); }
+  for (const w of f.waves) { w.t += DT; w.x += 7 * DT; for (const b of prey) if (Math.abs(b.x - w.x) < .5 && b.y < g + .45) hurt(b, 1, w.x - 1); } f.waves = f.waves.filter(w => w.x < f.b);
+}
+// where to be on the deck, for whoever plays alone (and for the bots)
+function mind(b) {
+  const B = S.boat, x = b.x - B.x, d = x - B.m, away = Math.abs(x) > 2.8 && Math.sign(d || 1) === Math.sign(x) ? -Math.sign(x) : Math.sign(d) || 1, leap = { x: 0, jump: b.ground, hold: true }, T = S.drift.find(o => !o.done && o.k === 'trunk' && o.x > b.x - .3 && o.x - b.x < Math.max(1.5, B.v * .4)), C = S.foes.find(f => f.k === 'claw' && !f.dead);
+  if (T || C && C.waves.some(w => b.x > w.x - .3 && b.x - w.x < 2.2) || B.act === 'rake' && B.t > .95 && B.t < 1.8 && d * B.side < .3 && Math.abs(d) < 3.2) return leap;
+  if (B.act === 'slam' && B.t < 1.2 && Math.abs(d) < 2) return { x: Math.abs(d) < .8 ? (x > 0 ? -1 : 1) : away };
+  if (B.act === 'shots' && Math.abs(d) < 1.7) return { x: Math.abs(x) > 3 ? -Math.sign(x) : away };
+  const q = S.bolts.find(q => q.rock && !q.mine && q.vy < 0 && Math.abs(q.x + q.vx * .25 - b.x) < 1.6 && q.y < b.y + 4.5); if (q) return b.kind === 'dunn' ? { x: 0, hit: q.y < b.y + 3, turn: Math.sign(q.x - b.x) } : { x: Math.sign(x - (q.x + q.vx * .3 - B.x)) || 1 };
+  if (B.stop === 'logs' && b.kind === 'dunn') return x < 3.6 ? { x: 1 } : { x: 0, hit: true, turn: 1 }; if (B.stop === 'thorns' && b.kind === 'fitch') return x < 2 ? { x: 1 } : { x: 0, act: !b.cool };
+  if (b.kind === 'fitch' && !b.cool && S.drift.some(o => !o.done && o.k === 'lamp' && Math.abs(o.x - b.x) < 5)) return { x: 0, act: true };
+  return null;
+}
+// how to stay out of its way, for whoever plays alone (and for the bots in test.js)
+function wary(b, f) {
+  const d = b.x - f.x, side = Math.sign(d) || 1, front = side === f.dir, w = (f.waves || []).find(w => (b.x - w.x) * w.d > -.3 && Math.abs(b.x - w.x) < 1.7), q = S.bolts.find(q => q.g && !q.mine && Math.abs(q.x + q.vx * .25 - b.x) < 1.1 && q.y < b.y + 5);
+  if (w) return { x: 0, jump: b.ground, hold: true };
+  if (f.st === 'pound' && f.t < 1 && Math.abs(b.x - f.mx) < 2) return { x: Math.sign(b.x - f.mx) || side };
+  if (f.st === 'leap' && f.t < 1.5 && Math.abs(b.x - f.mx) < 2.6) return { x: Math.sign(b.x - f.mx) || (b.x > (f.a + f.b) / 2 ? -1 : 1) };
+  if (f.st === 'sweep' && f.t > .52 && f.t < .98 && front && Math.abs(d) < 4.8) return { x: 0, jump: b.ground, hold: true };
+  if (f.st === 'breath' && f.t < 2.65 && front) return Math.abs(d) < (f.t < .8 ? 5 : 1.2) ? { x: -side } : Math.abs(d) < 8 ? { x: side } : { x: 0 };
+  return q && b.kind === 'fitch' ? { x: Math.sign(b.x - q.x) || 1 } : null;
 }
 function stepFight() {
   const all = S.bodies.filter(b => !b.gone), F = S.fight;
@@ -326,9 +445,16 @@ function stepFight() {
 }
 // playing alone, the other one fights beside you
 function ally(b) {
-  if (!S.fight && !S.boss) return null; const lead = S.bodies[S.lead]; b.think = Math.max(0, b.think - DT); if (b.held || b.carry || b.brace) return null;
+  if (!S.fight && !S.boss && !S.boat.sail) return null; const lead = S.bodies[S.lead]; b.think = Math.max(0, b.think - DT); if (b.held || b.carry || b.brace) return null;
   if (lead.gone && lead.fell) return { x: Math.abs(lead.fell.x - b.x) > .9 ? Math.sign(lead.fell.x - b.x) : 0 };
-  if (S.boss && /down|pinned/.test(S.boss.state)) return null; const fitch = b.kind === 'fitch', all = foes(); if (!all.length) return null;
+  if (S.boss && /down|pinned/.test(S.boss.state)) return null; const fitch = b.kind === 'fitch', all = foes().filter(f => f.fight || Math.abs(f.x - b.x) < 15);
+  if (S.boat.sail) { const m = mind(b); if (m) { if (m.turn && !b.act) b.face = m.turn; return m; } if (!all.length) return { x: Math.abs(lead.x - b.x) > 2.4 ? Math.sign(lead.x - b.x) : 0 }; } if (!all.length) return null;
+  const B = S.foes.find(f => f.k === 'stoker' && !f.dead);
+  if (B) {
+    const run = wary(b, B); if (run) return run; const d = B.x - b.x, far = Math.abs(d), to = Math.sign(d) || 1; if (/rise|roar|dying/.test(B.st)) return { x: far < 6 ? -to : 0 };
+    if (fitch && B.st === 'breath' && B.t > .3 && far < 5 && !b.cool) return { x: 0, act: true };
+    if (all.every(f => f === B)) { if (fitch && (B.armor || B.st === 'last' && lead.kind === 'dunn')) return { x: B.st === 'last' ? Math.abs(lead.x - b.x) > 1 ? Math.sign(lead.x - b.x) : 0 : far < 5 ? -to : far > 7 ? to : 0 }; if (!fitch && B.st === 'last') return { x: 0 }; }
+  }
   const f = nearest(b, 30, f => fitch ? !f.armor : f.k !== 'shade' || f.stun) || nearest(b, 30); if (!f) return null; const d = f.x - b.x, far = Math.abs(d), to = Math.sign(d) || 1;
   if (fitch && f.armor) return { x: far < 3.4 ? -to : far > 5.5 ? to : 0, act: !b.cool && !f.numb && far < 5 };
   const near2 = far < (fitch ? 3.4 : 1.7), out = { x: near2 ? 0 : to, hold: false }; if (near2 && !b.think) { b.face = to; out.hit = true; b.think = fitch ? .7 : b.combT > 0 && b.combo === 2 ? .9 : .34; } if (fitch && !b.cool && !f.numb && far < 4.5 && all.length > 1) out.act = true;
@@ -379,7 +505,7 @@ function stepWorld() {
     if (down && !b.down) emit('button', b.x, b.y); b.down = down;
     if (!b.done) S.on[b.id] = down; if (down && b.keep) b.done = true;
   }
-  if (S.on.twinA && S.on.twinB && !S.on.twin) { S.on.twin = true; for (const b of S.buttons) if (b.id.startsWith('twin')) b.done = true; emit('twin', 329, 3); }
+  if (S.on.twinA && S.on.twinB && !S.on.twin) { S.on.twin = true; for (const b of S.buttons) if (b.id.startsWith('twin')) b.done = true; emit('twin', 629, 3); }
   for (const g of S.gates) {
     const want = S.on[g.id] ? 1 : S.dunn.brace === g ? .58 : 0, was = g.open;
     g.open += clamp(want - g.open, -DT * 2.4, DT * 1.3); if (!was && g.open) emit('gate', g.x, g.y);
@@ -394,7 +520,7 @@ function stepWorld() {
   for (const b of S.blooms) if (b.open) { b.open = Math.max(0, b.open - DT); if (!b.open) emit('close', b.x, b.y); }
   for (const l of S.lilies) { const on = S.bodies.find(b => b.on === l); l.sink = clamp(l.sink + (on ? (on.kind === 'dunn' ? .75 : .12) : -.8) * DT, 0, 1); l.top = l.y - .06 * (on ? 1 : 0) - Math.max(0, l.sink - .55) * 2.4; }
   for (const p of S.planks) {
-    if (!p.fall && S.dunn.on === p) { p.fall = p.x > 440 ? 0 : S.solo ? 1.7 : .8; if (p.fall) emit('creak', p.x, p.y); }   // Fitch is too light to break them
+    if (!p.fall && S.dunn.on === p) { p.fall = p.x > 740 ? 0 : S.solo ? 1.7 : .8; if (p.fall) emit('creak', p.x, p.y); }   // Fitch is too light to break them
     if (p.fall > 0 && !p.vy && (p.fall -= DT) <= 0) { p.vy = -.1; emit('snap', p.x, p.y); }
     if (p.vy) { p.vy -= GRAV * DT; p.top += p.vy * DT; }
   }
@@ -453,9 +579,9 @@ function stepStory() {
   const { fitch, dunn } = S, was = S.modeT; S.modeT += DT; const at = t => was < t && S.modeT >= t;
   if (S.mode === 'play') {
     if (Math.max(fitch.x, dunn.x) > LEVEL.fall && !S.woke && !S.cradle) {
-      for (const p of S.planks) if (p.x > 442 && !p.vy) p.vy = -.1;
+      for (const p of S.planks) if (p.x > 742 && !p.vy) p.vy = -.1;
       enter('plunge'); S.hunt = null; S.retry = 0;
-      for (const b of S.bodies) Object.assign(b, { gone: 0, held: false, carry: false, puppet: true, x0: b.gone ? 449 : b.x, y0: Math.max(b.y, 5) });
+      for (const b of S.bodies) Object.assign(b, { gone: 0, held: false, carry: false, puppet: true, x0: b.gone ? 749 : b.x, y0: Math.max(b.y, 5) });
     }
     if (S.cradle && dunn.x > LEVEL.rekindle) enter('rekindle');
     if (S.woke && !S.boss && S.bodies.every(b => !b.gone && b.x > LEVEL.arena.from + 1)) { S.boss = { state: 'cry', t: 0, locks: 3, mark: LEVEL.arena.x, chest: 0 }; emit('cry', LEVEL.arena.x, 0); }
@@ -472,6 +598,11 @@ function stepStory() {
     for (const b of S.bodies) { const to = LEVEL.land + (b === fitch ? 1.5 : 0), e = k * k * (1.6 - .6 * k); b.x = b.x0 + (to - b.x0) * k; b.y = b.y0 + (groundAt(to) - b.y0) * e; b.vy = -9; b.ground = k >= 1; }
     if (at(3.4)) emit('crash', LEVEL.land, groundAt(LEVEL.land));
     if (S.modeT > 9) { for (const b of S.bodies) { b.puppet = false; b.vy = 0; } S.cradle = true; fitch.held = true; S.lead = 1; S.cp = LEVEL.checkpoints.findIndex(x => x > LEVEL.land) - 1; enter('play'); }
+  } else if (S.mode === 'falls') {          // over the edge, boat and all, into the one place too small for the giant
+    const B = S.boat, R = LEVEL.river, k = Math.min(1, S.modeT / 1.6), j = clamp((S.modeT - 1.6) / .7, 0, 1); if (B.l) { B.x = R.lip + (R.land - 3 - R.lip) * k; B.y = R.deck + 1.6 * k - (R.deck + 5.8) * k * k; }
+    for (const b of S.bodies) { const to = R.land + (b === fitch ? 2.4 : .6), x = B.x + b.off, y = B.y + Math.sin(k * Math.PI) * .9; b.x = x + (to - x) * j; b.y = j ? y + (landAt(to) - y) * j + Math.sin(j * Math.PI) * 1.5 : y; b.vy = j < 1 ? -6 : 0; b.ground = j >= 1; }
+    if (at(1.6)) { B.l = 0; B.sail = B.giant = false; emit('wreck', B.x, B.y); } if (at(4)) emit('howl', R.lip, 8);
+    if (S.modeT > 6.2) { for (const b of S.bodies) { b.puppet = false; b.vy = 0; } S.cp = LEVEL.checkpoints.findIndex(x => x > R.lip); S.trail = []; enter('play'); }
   } else if (S.mode === 'rekindle') {        // he empties the sack, everything they stole, and sits with her until the heart beats again
     if (at(1)) emit('dump', dunn.x, dunn.y + 1.2); if (at(6)) emit('rekindled', fitch.x, fitch.y);
     if (S.modeT > 7.3) { S.cradle = fitch.held = false; hop(fitch, dunn, dunn.x + 1.2, .8, (S.modeT - 7.3) / .7); }
@@ -480,7 +611,7 @@ function stepStory() {
     if (at(1)) emit('restore', LEVEL.arena.x, S.boss.chest);
     if (at(9)) emit('wheel', LEVEL.arena.x, 0);
     if (at(15)) emit('bow', LEVEL.arena.x, 0);
-    if (S.modeT > 20) for (const b of S.bodies) { const to = b === fitch ? 520.3 : 519; b.walk = Math.abs(to - b.x) > .15 ? Math.sign(to - b.x) * .5 : 0; }
+    if (S.modeT > 20) for (const b of S.bodies) { const to = b === fitch ? 820.3 : 819; b.walk = Math.abs(to - b.x) > .15 ? Math.sign(to - b.x) * .5 : 0; }
     if (at(34)) emit('end', LEVEL.arena.x, 0);
   }
 }
@@ -491,6 +622,7 @@ function step(inputs) {
   if (S.retry > 0 && (S.retry -= DT) <= 0) retry();
   if (S.frozen > 0) { S.frozen -= DT; return; }
   stepWorld(); stepStory();
+  if (S.mode === 'play') stepRiver();
   if (S.mode !== 'play') { for (const b of S.bodies) if (!b.puppet && !b.gone && !b.held && S.mode !== 'heist') moveBody(b, b.walk || 0, false, false); return; }
   const cp = LEVEL.checkpoints;
   if (!S.fight && S.cp + 1 < cp.length && S.bodies.every(b => b.gone || b.x > cp[S.cp + 1] - .5) && S.bodies.some(b => b.ground) && !S.retry) { S.cp++; emit('checkpoint', cp[S.cp], 0); }
@@ -501,7 +633,7 @@ function step(inputs) {
     let inp = inputs[i];
     if (S.solo && S.lead !== i) {
       if (b.path) return flyPath(b);
-      const f = ally(b) || follow(b, S.bodies[S.lead]); inp = { x: f ? f.x : 0, jump: false, held: f ? f.hold : b.kind === 'fitch' && !b.ground, act: !!(f && f.act), hit: !!(f && f.hit) };
+      const f = ally(b) || follow(b, S.bodies[S.lead]); inp = { x: f ? f.x : 0, jump: !!(f && f.jump), held: f ? f.hold : b.kind === 'fitch' && !b.ground, act: !!(f && f.act), hit: !!(f && f.hit) };
       if (b.path) return;
     }
     moveBody(b, S.cradle && i === 0 ? 0 : inp.x, inp.jump, inp.held);
@@ -516,6 +648,7 @@ function step(inputs) {
     if (b.act === 'slam' && b.hit > 0 && (b.hit -= DT) <= 0) slamLands(b);
   });
   carryAlong();
+  if (S.boat.sail) for (const b of S.bodies) if (!b.gone) b.x = clamp(b.x, S.boat.x - S.boat.l + .4, S.boat.x + S.boat.l - .4);
   if (S.boss) for (const b of S.bodies) b.x = clamp(b.x, LEVEL.arena.from - 2, LEVEL.arena.to + 2);
   // left far behind: a wisp carries you to your friend
   const [n, b] = S.bodies;
@@ -526,4 +659,4 @@ function step(inputs) {
 function swap() { if (!S.solo || S.fitch.held) return; const old = S.bodies[S.lead]; S.lead = 1 - S.lead; old.wait = true; S.bodies[S.lead].wait = false; S.bodies[S.lead].path = null; S.trail = []; emit('swap', S.bodies[S.lead].x, S.bodies[S.lead].y); }
 function call() { if (!S.solo) return; const o = S.bodies[1 - S.lead]; o.wait = !o.wait; if (!o.wait) { o.brace = null; S.trail = [{ x: o.x, y: o.y, g: true }]; const L = S.bodies[S.lead]; if (Math.hypot(L.x - o.x, L.y - o.y) > 3 && L.ground && !sealed(o, L)) { o.gone = .8; emit('lost', o.x, o.y, { who: o.kind, how: 'far' }); } } emit(o.wait ? 'stay' : 'come', o.x, o.y); }
 
-if (typeof module !== 'undefined') module.exports = { S, DT, LEVEL, reset, step, groundAt, swap, call, retry, newFoe, strike, EYE };
+if (typeof module !== 'undefined') module.exports = { S, DT, LEVEL, reset, step, groundAt, swap, call, retry, newFoe, strike, wary, mind, landAt, EYE };

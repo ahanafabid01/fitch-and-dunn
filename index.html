@@ -41,6 +41,8 @@
   #online { background: linear-gradient(90deg, #040a14e0, #040a1499 48%, transparent 78%); transition-duration: .3s } #join { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 6px 0 10px } #join label { min-height: 0; font-size: 23px }
   #code { width: 5.4em; font: 600 27px/1.2 system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #10202a; background: #fdf3dc; border: 0; border-radius: 8px; padding: 9px 6px 9px 14px } #code:focus { outline: 3px solid var(--glow); outline-offset: 2px }
   #mycode { font: 700 clamp(56px, 9vw, 120px)/1.15 system-ui, sans-serif; letter-spacing: .14em; color: var(--glow); user-select: all } #nets { min-height: 3.2em; max-width: 30em; margin-top: 8px } #nets.bad { color: #ffb9a3 }
+  #boss { position: fixed; left: 50%; bottom: 5.5vh; width: min(56vw, 760px); translate: -50%; text-align: center; opacity: 0; transition: opacity .5s; pointer-events: none } #boss.on { opacity: 1 } #boss p { font-size: 25px; letter-spacing: .06em; text-shadow: 0 2px 12px #000; transition: font-size .7s cubic-bezier(.2, .8, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1) } #boss.card p { font-size: clamp(48px, 7vw, 104px); transform: translateY(-9vh) }
+  #boss div { position: relative; height: 15px; margin-top: 5px; background: #0b0f18d0; border-radius: 4px; box-shadow: 0 0 0 2px #0b0f18, 0 0 0 3px #ffe2ad55; overflow: hidden; transition: opacity .4s } #boss.card div { opacity: 0 } #boss i { position: absolute; left: 0; top: 0; bottom: 0; transition: width .18s } #boss .core { background: linear-gradient(#ffc25e, #f0592b) } #boss .iron { bottom: auto; height: 5px; background: #a9c3d6 } #boss.open .core { background: linear-gradient(#fff2c4, #ff9a3c) } #boss div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 33.1%, #0b0f18 33.1% 33.6%, transparent 33.6% 66.4%, #0b0f18 66.4% 66.9%, transparent 66.9%) }
   #slow { position: fixed; left: 50%; top: 5vh; translate: -50%; padding: 5px 16px; background: #040a14c0; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none } #slow.on { opacity: 1 }
   #load { position: fixed; left: 9vw; bottom: 9vh; font-size: 19px; opacity: .8 } #load.gone { display: none }
   @media (prefers-reduced-motion: reduce) { .screen, button { transition: none } }
@@ -48,7 +50,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="hint" id="h0"></div><div class="hint" id="h1"></div><div class="hp" id="p0"></div><div class="hp" id="p1"></div><div id="who" hidden></div>
+<div class="hint" id="h0"></div><div class="hint" id="h1"></div><div class="hp" id="p0"></div><div class="hp" id="p1"></div><div id="who" hidden></div><div id="boss"><p>The Stoker</p><div><i class="core"></i><i class="iron"></i></div></div>
 
 <section class="screen" id="title">
   <h1>Fitch &amp; Dunn</h1>
@@ -127,8 +129,10 @@
 
 <script src="lib/three.js"></script>
 <script src="assets/world.js"></script>
+<script src="assets/river.js"></script>
 <script src="assets/heroes.js"></script>
 <script src="assets/creatures.js"></script>
+<script src="assets/boss.js"></script>
 <script src="src/level.js"></script>
 <script src="src/sim.js"></script>
 <script src="lib/peerjs.js"></script>

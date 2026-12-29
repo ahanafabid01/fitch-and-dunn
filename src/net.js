@@ -4,7 +4,7 @@ if (typeof require !== 'undefined' && typeof S === 'undefined') Object.assign(gl
 
 // ---- sharing the state: only what changed since last time, with links between things sent as names
 const Sync = (() => {
-  const LISTS = ['lifts', 'bowls', 'buttons', 'gates', 'cracks', 'boulders', 'blooms', 'lilies', 'bouncers', 'planks', 'lights'];
+  const LISTS = ['lifts', 'bowls', 'buttons', 'gates', 'cracks', 'boulders', 'blooms', 'lilies', 'bouncers', 'planks', 'lights', 'drift'];
   const SKIP = new Set([...LISTS, 'foes', 'fitch', 'dunn', 'bodies', 'events', 'trail', 'solo', 'lead']), OWN = new Set(['art', 'px', 'py', 'sx', 'sy', 'gy', 'id']);      // OWN: what each screen keeps for itself
   let sent = {}, base = {}, ids = 0;
   const things = () => { const m = new Map([['fitch', S.fitch], ['dunn', S.dunn]]); for (const l of LISTS) S[l].forEach((o, i) => m.set(l + i, o)); for (const f of S.foes) if (f.id) m.set('foe' + f.id, f); return m; };
@@ -28,10 +28,10 @@ const Sync = (() => {
 })();
 
 const Net = (() => {
-  const VERSION = 1, idle = () => ({ x: 0, jump: false, held: false, act: false, hit: false }), now = () => performance.now();
-  const N = { on: false, host: false, me: 0, send: null, wait: 0 };
+  const VERSION = 2, idle = () => ({ x: 0, jump: false, held: false, act: false, hit: false }), now = () => performance.now();
+  const N = { on: false, host: false, me: 0, send: null, wait: 0, bx: 0 };      // bx: how far the boat is still drawn from where it is
   let queue, pending, n, ack, last, theirs, box, boxed, said, ticks;
-  const clear = () => { Sync.fresh(); queue = []; pending = []; n = ack = ticks = 0; last = idle(); theirs = idle(); box = []; boxed = false; said = []; N.wait = 0; };
+  const clear = () => { Sync.fresh(); queue = []; pending = []; n = ack = ticks = 0; last = idle(); theirs = idle(); box = []; boxed = false; said = []; N.wait = N.bx = 0; };
   const both = (mine, other) => S.cradle ? [idle(), { ...idle(), x: Math.sign(mine.x + other.x) }] : N.me ? [other, mine] : [mine, other];      // carrying her, either may lead the way
   const later = p => ({ ...p, jump: false, act: false, hit: false });
 
@@ -54,13 +54,13 @@ const Net = (() => {
   // back to the host's last word, then forward again through every button it has not heard yet
   function correct() {
     if (!boxed) return []; boxed = false; const movers = () => [...S.bodies, ...S.foes], old = new Map(movers().map(o => [o, [o.x + (o.sx || 0), o.y + (o.sy || 0)]]));
-    Sync.apply(); pending = pending.filter(p => p.n > ack); for (const p of pending) step(both(p, theirs)); S.events.length = 0;
+    const boat = S.boat.x + N.bx; Sync.apply(); pending = pending.filter(p => p.n > ack); for (const p of pending) step(both(p, theirs)); S.events.length = 0;
     for (const o of movers()) { const w = old.get(o), dx = w ? w[0] - o.x : 0, dy = w ? w[1] - o.y : 0, jump = Math.hypot(dx, dy) > 3; o.sx = jump ? 0 : dx; o.sy = jump ? 0 : dy; }      // the difference fades over a few frames
-    const t = now(); said = said.filter(e => t - e.t < 900); const out = box.filter(e => { if (!own(e)) return true; const i = said.findIndex(q => q.k === e.k); if (i < 0) return true; said.splice(i, 1); return false; }); box = []; return out;
+    N.bx = Math.abs(boat - S.boat.x) > 3 ? 0 : boat - S.boat.x; const t = now(); said = said.filter(e => t - e.t < 900); const out = box.filter(e => { if (!own(e)) return true; const i = said.findIndex(q => q.k === e.k); if (i < 0) return true; said.splice(i, 1); return false; }); box = []; return out;
   }
   Object.assign(N, {
     clear, tick: p => N.host ? hostTick(p) : guestTick(p),
-    ease(dt) { const k = Math.exp(-13 * dt); for (const o of [...S.bodies, ...S.foes]) if (o.sx || o.sy) { o.sx *= k; o.sy *= k; } },
+    ease(dt) { const k = Math.exp(-13 * dt); N.bx *= k; for (const o of [...S.bodies, ...S.foes]) if (o.sx || o.sy) { o.sx *= k; o.sy *= k; } },
     // one message from the other machine; true if it was about the game itself
     hear(m) {
       if (m.i && N.host) { const [n, x, j, h, a, f] = m.i; queue.push({ n, x: Math.sign(x) || 0, jump: !!j, held: !!h, act: !!a, hit: !!f }); return true; }

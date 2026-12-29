@@ -103,7 +103,7 @@ class Giant extends Rigged {
   }
   at(x, z) { return this.floor ?? Math.max(World.at(x, z) ?? World.base(x) - 1, World.nameAt(x) === 'marsh' ? LEVEL.water.y - 1.4 : -99); }
   home(f, lead = 0) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), w = 1.12 * f.side * this.size, x = this.x + c * w + s * lead, z = this.z - s * w + c * lead; return V3(x, this.at(x, z), z); }
-  show(x, z, face = 1, size = 1) { Object.assign(this, { x, z, goal: x, vx: 0, face, size, yaw: face * Math.PI / 2, reachK: 0, reachTo: null, crouch: 0, crouchTo: 0 }); this.o.scale.setScalar(size); for (const f of this.feet) { f.p.copy(this.home(f)); f.t = 1; } this.y = this.at(x, z); this.o.visible = true; }
+  show(x, z, face = 1, size = 1) { Object.assign(this, { floor: null, x, z, goal: x, vx: 0, face, size, yaw: face * Math.PI / 2, reachK: 0, reachTo: null, crouch: 0, crouchTo: 0 }); this.o.scale.setScalar(size); for (const f of this.feet) { f.p.copy(this.home(f)); f.t = 1; } this.y = this.at(x, z); this.o.visible = true; }
   hide() { this.o.visible = false; }
   update(dt, t, onFoot) {
     if (!this.o.visible) return; const { b: B, size } = this, d = this.goal - this.x, want = clamp(d * 1.4, -this.speed, this.speed); this.vx = approach(this.vx, Math.abs(d) < .15 ? 0 : want, 2.6, dt); this.x += this.vx * dt;
@@ -156,5 +156,40 @@ class Foe extends Rigged {
     const u = this.mat.uniforms, warn = st === 'wind' ? .5 + .5 * Math.sin(t * 38) : 0, k = f.hurt > .1 ? .38 : 0; u.uFlash.value.set(k + warn * .05, k * .8 + (jam ? .05 : 0), k * .6 + (jam || f.lit ? .1 : 0)); u.uGlow.value = jam ? .15 + .3 * Math.random() : 1 + warn * 1.1 + (f.open > 0 ? .8 + .5 * Math.sin(t * 12) : 0);
     if ((jam || f.lit > 0) && Math.random() < .12) sparks.add(f.x + (Math.random() - .5) * f.r * 2, f.y + Math.random() * f.h, .4, { c: SPARK.ice, vx: (Math.random() - .5) * 3, vy: Math.random() * 3, g: 9, life: .4, size: .07 });
     this.mix.update(dt); if (this.plates.length) { while (this.left > f.armor) { const n = 5 - this.left--; for (const q of this.plates) if (q.n === n && q.p.visible) { q.p.visible = false; off(q.p, f); } } while (this.left < f.armor) { this.left++; for (const q of this.plates) if (q.n === 5 - this.left) q.p.visible = true; } }
+  }
+}
+
+// The Stoker. Its poses follow the clock of the rules, so what you see is exactly what can hit you.
+const TIMED = new Set(['pound', 'sweep', 'breath', 'coals', 'leap', 'flinch', 'roar', 'die']);
+class Stoker extends Rigged {
+  constructor(gltf) {
+    super(gltf.scene.getObjectByName('stoker'), gltf.animations, 'stoker', paint('flesh', { dense: 3, rim: 1.1 })); this.k = 'stoker'; this.plates = []; this.o.updateMatrixWorld(true);
+    gltf.scene.traverse(m => { const q = /^stoker_(\d)_(\w+)$/.exec(m.name); if (q && m.isMesh) this.plates.push({ n: +q[1], src: m, bone: q[2] }); });
+    for (const q of this.plates) { q.p = new THREE.Mesh(q.src.geometry, this.mat); q.p.layers.enable(1); this.o.add(q.p); this.o.updateMatrixWorld(true); this.b[q.bone].attach(q.p); }
+    this.springs = [new Spring(this.b.stackL, 1.8, 170, 9, .3), new Spring(this.b.stackR, 1.8, 150, 9, .3)]; this.play('idle'); this.o.visible = false; this.foe = null;
+  }
+  take(f) { this.foe = f; this.yaw = f.dir * .95; this.left = 4; this.o.visible = true; for (const q of this.plates) q.p.visible = true; for (const s of this.springs) s.p = null; }
+  drop() { this.foe = null; this.o.visible = false; }
+  die() { this.drop(); }
+  spot(bone, x, y, z) { return this.b[bone].localToWorld(V3(x, y, z)); }
+  get mouth() { return this.spot('body', 0, .26, 1.7); }
+  top(s) { return this.spot('stack' + s, 0, 2, 0); }
+  update(dt, t, off) {
+    const f = this.foe, st = f.st, v = Math.abs(f.vx), n = st === 'rise' ? 'enter' : st === 'dying' ? 'die' : st === 'reel' || st === 'last' ? 'kneel' : TIMED.has(st) ? st : v > .3 ? 'walk' : 'idle', timed = st === 'rise' || TIMED.has(n);
+    this.play(n, st === 'rise' ? 0 : n === 'kneel' ? .3 : .13, timed ? 0 : n === 'walk' ? .55 + v * .28 : st === 'last' ? 1.7 : 1, timed); if (timed) this.act[n].time = Math.min(f.t, this.act[n].getClip().duration - .001);
+    this.yaw = approach(this.yaw, f.dir * .95, 9, dt); const shake = (f.hurt > 0 ? .06 : st === 'dying' ? .03 + f.t * .03 : st === 'last' ? .03 : 0) * Math.sin(t * 83);
+    this.o.position.set(f.x + shake + (f.sx || 0), f.y + (f.sy || 0), -.95); this.o.rotation.set(0, this.yaw, 0); this.o.visible = st !== 'rise' || f.t > .05;
+    const u = this.mat.uniforms, warn = f.t < ((TELL[st] || [0])[0]) ? .5 + .5 * Math.sin(t * 30) : 0, k = f.hurt > .1 ? .32 : 0, dying = st === 'dying' ? smooth(0, 3.2, f.t) : 0;
+    u.uFlash.value.set(k + warn * .05 + dying * .5, k * .75 + dying * .26, k * .5 + dying * .08); u.uGlow.value = .62 + (f.tier || 0) * .22 + warn * .9 + (f.open > 0 || st === 'last' ? .7 + .5 * Math.sin(t * 11) : 0) + dying * 3 + .12 * Math.sin(t * 7);
+    this.mix.update(dt); this.o.updateMatrixWorld(true); for (const s of this.springs) s.step(Math.min(dt, .033));
+    const want = f.armor > 0 ? Math.ceil(f.armor / PLATES[f.tier || 0] * 4) : 0; while (this.left > want) { const n = 5 - this.left--; for (const q of this.plates) if (q.n === n && q.p.visible) { q.p.visible = false; off(q.p, f); } } while (this.left < want) { this.left++; for (const q of this.plates) if (q.n === 5 - this.left) q.p.visible = true; }
+    // it is always burning; how hard depends on what it is about to do
+    const puff = st === 'coals' || st === 'roar' || st === 'dying' ? 1 : .16 + .12 * (f.tier || 0); for (const s of ['L', 'R']) if (Math.random() < puff) { const p = this.top(s); sparks.add(p.x, p.y, p.z, { c: Math.random() < .45 ? SPARK.red : SPARK.gold, vx: (Math.random() - .5) * 1.6 - f.vx * .3, vy: 2 + Math.random() * 3 * (1 + puff), life: .8, size: .14 + puff * .2, drag: 1.4 }); if (Math.random() < .5) sparks.add(p.x, p.y + .2, p.z, { c: SPARK.red, vy: 2.2, vx: (Math.random() - .5) * 2, life: 1.2, size: .3, drag: .8 }); }
+    if (f.open > 0 || st === 'last' || dying) { const p = this.mouth; if (Math.random() < .7) sparks.add(p.x + (Math.random() - .5), p.y + (Math.random() - .5), .4, { c: Math.random() < .5 ? SPARK.gold : SPARK.red, vx: f.dir * Math.random() * 3 + (Math.random() - .5) * 2, vy: 1 + Math.random() * 3, life: .7, size: .2 + dying * .2 }); }
+    if (st === 'breath' && f.t > .3 && f.t < 1.12) { const p = this.mouth; for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28, r = 1.4 + Math.random() * 2; sparks.add(p.x + f.dir * (.6 + Math.random() * 2), p.y + Math.sin(a) * r, .3, { c: i ? SPARK.gold : SPARK.red, life: .38, size: .16, to: () => p }); } }
+    if (f.reach > 0) { const p = this.mouth; for (let i = 0; i < 7; i++) { const s = Math.random(), q = f.reach * s; sparks.add(f.x + f.dir * (.9 + q), lerp(p.y, f.y + .75, Math.min(1, s * 1.6)) + (Math.random() - .5) * (.35 + s * 1.5), (Math.random() - .4) * (.4 + s), { c: s < .2 ? SPARK.pale : Math.random() < .3 ? SPARK.gold : SPARK.red, vx: f.dir * (7 + Math.random() * 6), vy: Math.random() * 3 * s, life: .2 + Math.random() * .22, size: .32 + s * .5, drag: 2.4 }); } }
+    if (st === 'pound' && f.t > .3 && f.t < .95 || st === 'leap' && f.t > .6 && f.t < 1.5) for (let i = 0; i < 2; i++) sparks.add(f.mx + (Math.random() - .5) * 2.6, groundAt(f.mx) + .08, (Math.random() - .5), { c: SPARK.red, vy: 1.5 + Math.random() * 2, life: .5, size: .13 });
+    for (const w of f.waves || []) { const g = groundAt(w.x), k = 1 - w.t / 1.25; for (let i = 0; i < 4; i++) sparks.add(w.x - w.d * Math.random() * .7, g + .05, (Math.random() - .5) * 1.6, { c: i < 2 ? SPARK.gold : i < 3 ? SPARK.red : SPARK.dust, vx: w.d * 2, vy: (2.5 + Math.random() * 3.5) * (.5 + k * .5), g: 9, life: .42, size: i < 3 ? .24 : .5 }); }
+    if (n === 'walk') { const ph = this.act.walk.time / this.act.walk.getClip().duration * 2 | 0; if (ph !== this.ph) { this.ph = ph; Sound.play('foot', (f.x - cam.x) / 16, { v: .5 }); Game.shake = Math.min(1, Game.shake + .16); sparks.burst(f.x + (ph ? .8 : -.8), f.y + .1, 0, 8, { c: SPARK.dust, v: 3, up: .6, life: .7, size: .4 }); } }
   }
 }

@@ -28,7 +28,7 @@ Esc pauses, M mutes. Progress is saved at each lamp.
 - **Tinkers** leap at you. Fitch's strike or pulse jams them, then Dunn hits twice as hard. His third punch throws them into the air, where Fitch hits twice as hard.
 - **Wardens** wear iron plates that only Dunn can break. The hot core inside is Fitch's.
 - **Flyers** stay out of Dunn's reach. Fitch strikes them down, or Dunn punches their shots back.
-- Punch while carrying Fitch to throw her straight at an enemy.
+- Punch while carrying Fitch to throw her straight at an enemy. With no enemy near, it throws her up, the same as the action button.
 - If one falls, the other stands beside them to help them up.
 
 ## The giant at the lake
@@ -36,6 +36,22 @@ Esc pauses, M mutes. Progress is saved at each lamp.
 - While it drinks, its head is down and it sees nothing. Run.
 - When it lifts its head, its light sweeps the shore. Stop behind a stone, or stand still beside Dunn.
 - If it catches you, it grabs, throws, stomps or fires plasma. It never does the same thing twice in a row.
+
+## The Stoker
+
+A walking boiler that guards the marsh, in three stages. Dunn breaks its plates, Fitch strikes the fire inside.
+
+- It pounds, sweeps, breathes fire, throws coals and leaps. Each attack has its own warning. Jump the sweep and the shock waves.
+- When it breathes in, Fitch's pulse chokes it.
+- To finish it, Dunn throws Fitch into its heart.
+
+## The river
+
+Light the ferry's lamp, get both thieves on board, and it sails by itself.
+
+- Dunn smashes the logs, Fitch burns the thorns, both jump the fallen trunks. Fitch's pulse wakes the water flowers, which heal you both.
+- Then the giant wades in. Get out from under its beak, jump when it rakes the deck, and keep moving when its eye charges.
+- Dunn can punch its rocks back at it. When it grabs the boat, Dunn breaks its grip and Fitch strikes its eye.
 
 ## Working together
 
@@ -49,6 +65,7 @@ Esc pauses, M mutes. Progress is saved at each lamp.
 - `src/level.js` the journey, `src/sim.js` the rules (no graphics), `src/game.js` input, camera and staging, `src/net.js` online play
 - `src/gfx.js` lighting, `src/world.js` scenery, `src/actors.js` animation, `src/audio.js` sound effects and the music player
 - `assets/music/` the orchestral score, one file per scene
+- `assets/boss.js`, `assets/river.js` the Stoker's and the river's models
 - `tools/` Blender scripts that make every model and animation
 
 ```
@@ -57,6 +74,8 @@ python tools/make_music.py                 perform and record the score again (n
 python tools/build.py --live               rebuild the models in visible Blender windows
 python tools/build.py creatures --live     rebuild one group
 ```
+
+`index.html#boss` starts at the Stoker and `index.html#river` at the boat, without touching the saved journey.
 
 three.js and PeerJS (both MIT licence) are bundled in `lib/`.
 

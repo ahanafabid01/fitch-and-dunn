@@ -67,7 +67,7 @@ INST = {
     'oo':      (1.60, 1.35, 1,    .40, .60, 5.0, 18, .35, 13, .050, .050, .080, OO),
 }
 FAMILY = {'violins': 6, 'violas': 5, 'cellos': 5, 'basses': 3, 'horns': 3, 'brass': 4, 'ah': 5, 'oo': 5}
-WET = {'ah': .55, 'oo': .6, 'horns': .45, 'flute': .4, 'piano': .24, 'drums': .3, 'basses': .22}
+WET = {'ah': .55, 'oo': .6, 'horns': .45, 'flute': .4, 'piano': .24, 'anvil': .3, 'drums': .3, 'basses': .22}
 
 class Piece:
     def __init__(s, bpm, bars, meter=4, slow=0, dyn=None, seed=1):
@@ -98,7 +98,7 @@ class Piece:
             amp = amp * (1 + .09 * drift(rng, n, 3)); lo, hi = segs[0][0], min(n, int((end + rel * 2.4 + .1) * SR / CR)); A = smooth(amp[lo:hi]); ph = np.cumsum(smooth(hz(pit + cents / 100)[lo:hi]).astype(np.float64)) / SR + rng.uniform(); ix = ((ph % 1) * 4096).astype(np.int32) & 4095
             w = np.clip(A * 1.7 - .06, 0, 1); y = np.empty(len(A), F32); ends = [q[0] for q in segs[1:]] + [hi]      # playing louder is also playing brighter
             for (i0, m), i1 in zip(segs, ends): q = slice((i0 - lo) * CR, (i1 - lo) * CR); y[q] = table(dark, odd, m)[ix[q]] * (1 - w[q]) + table(bright, odd, m)[ix[q]] * w[q]
-            y = (y + np.resize(np.roll(HISS, rng.integers(len(HISS))), len(y)) * (breath * 2)) * A; at = slice(lo * CR, hi * CR); q = pan + (0 if P == 1 else width * (p / (P - 1) - .5)); th = (np.clip(q, -1, 1) + 1) * np.pi / 4; out[at, 0] += y * F32(np.cos(th)); out[at, 1] += y * F32(np.sin(th))
+            y = (y + np.resize(np.roll(HISS, rng.integers(len(HISS))), len(y)) * (breath * .2)) * A; at = slice(lo * CR, hi * CR); q = pan + (0 if P == 1 else width * (p / (P - 1) - .5)); th = (np.clip(q, -1, 1) + 1) * np.pi / 4; out[at, 0] += y * F32(np.cos(th)); out[at, 1] += y * F32(np.sin(th))
         s.mix(eq(out, *colour) * gain * .16 / np.sqrt(P), WET.get(inst, .36))
 
     # things that are struck or plucked: each note is made once, then placed
@@ -143,7 +143,10 @@ def short(m, v, rng):                    # a section bouncing the bow
     return eq(y * v * .075 * np.minimum(1, (.42 - t) / .05), *(CELLO if m < 57 else VIOLIN))
 def swell_of_metal(m, v, rng):           # a cymbal rising for m tenths of a second, then ringing out
     up = m / 10; t = np.arange(int((up + 3.5) * SR)) / SR; e = np.where(t < up, (t / up) ** 3, np.exp(-(t - up) * 1.25)); y = eq(rng.normal(0, 1, len(t)), ('high', 2400, .7), ('peak', 5200, 1, 4), ('low', 11000, .6)); return (y * e * v * .11 * np.minimum(1, (up + 3.5 - t) / .4)).astype(F32)
+def anvil(m, v, rng):                    # a hammer on an anvil: the Stoker's own instrument
+    f = float(hz(m)); t = np.arange(int(1.5 * SR)) / SR; y = sum(a * np.sin(2 * np.pi * f * r * t + r) * np.exp(-t * d) for r, a, d in ((1, 1, 5), (1.58, .75, 8), (2.24, .6, 11), (2.92, .45, 14), (4.15, .35, 20), (5.6, .2, 30))); y += eq(rng.normal(0, 1, len(t)), ('high', 1800, .7)) * np.exp(-t * 130) * 1.6; return (y * np.minimum(1, t / .001) * v ** 1.2 * .085 * np.minimum(1, (1.5 - t) / .2)).astype(F32)
 KINDS = {
+    'anvil': anvil,
     'piano': lambda m, v, r: string_tone(m, v * .82, r, 6.5, .75, .00035, 5.2, .5), 'harp': lambda m, v, r: string_tone(m, v, r, 3.6, 1.05, .00005, 2.6, .25, .29), 'pizz': lambda m, v, r: string_tone(m, v, r, .9, 1.2, .0001, .55, .5, .21),
     'felt': lambda m, v, r: eq(string_tone(m, v * .6, r, 7.5, 1.5, .0002, 6.5, .12), ('low', 2000, .6)),      # a piano with cloth over the strings
     'celesta': bell, 'spicc': short, 'timpani': skin, 'taiko': lambda m, v, r: skin(m, v, r, 1.6, .9, ((1, 1, 4.5), (1.6, .4, 7), (2.3, .2, 11)), .9, 1500), 'heart': lambda m, v, r: skin(m, v, r, .8, .5, ((1, 1, 9), (1.5, .3, 13)), .12, 300), 'cymbal': swell_of_metal,
@@ -231,6 +234,38 @@ def giant():
     P = Piece(108, 32, dyn=[(0, .75), (8, .85), (16, .8), (24, 1), (32, .85)], seed=9); c = chords(C_LAMENT) * 2; L = mel(LAMENT, vel=.9)
     P.struck('spicc', arp(c, [0, 1, 2, 1, 0, 1, 3, 1], .5, vel=.85), 1.4, .3, human=.004); P.struck('spicc', arp(c, [2, 3, 4, 3], .25, vel=.5), .8, -.35, human=.004); bed(P, c, 0, .6, .8, trem=True); P.line('ah', L, 1.0); P.line('ah', shift(L, 0, 12), .7); P.line('horns', shift(L, 64), 1.3, -.2); P.line('violins', shift(L, 64, 12), 1.3, -.4); P.line('ah', voice(c[16:], 3, 4, 64, .7), .8); P.line('brass', [(k * 4 + o, d, c[k][0] + 12, .95) for k in range(32) for o, d in ((0, 1.4), (2.5, .5), (3, .9))], .95, .3)
     beat(P, 'taiko', '9...6.6.9...7.77', 32, m=29, gain=1.1); beat(P, 'timpani', '9.......6...5...', 32, m=38, gain=.7); P.struck('cymbal', [(q - 2, 4, 11, .75) for q in (32, 64, 96)], .8); return P.finish(-17)
+C_FORGE = "D2 A3 D4 F4 | D2 A3 D4 F4 | Bb1 Bb3 D4 F4 | Eb2 Bb3 Eb4 G4 | G1 Bb3 D4 G4 | D2 A3 D4 F4 | Eb2 G3 Bb3 Eb4 | A1 A3 C#4 E4"
+RIFF = "D2:.5 D2:.5 -:.5 Eb2:.5 D2:1 Ab2:.5 G2:.5 | D2:.5 D2:.5 -:.5 F2:.5 Eb2:1 C2:.5 C#2:.5"
+FORGE = "D4:1.5 Eb4:.5 D4:1 A3:1 | F4:1.5 Eb4:.5 D4:2 | F4:1 D4:.5 F4:.5 Bb4:2 | G4:1.5 F4:.5 Eb4:2 | D4:1 G4:1 Bb4:1.5 A4:.5 | A4:3 F4:1 | G4:1.5 Ab4:.5 G4:1 Eb4:1 | E4:2 C#4:1 A3:1"
+def forge(bpm, seed, level, up, mad):
+    """the boss: iron, brass and a choir. In the middle the two thieves' own melody pushes back against it"""
+    P = Piece(bpm, 40, dyn=[(0, .8), (8, .84), (16, .72), (23, .95), (24, .88), (32, 1), (40, .9)], seed=seed); T = lambda n: shift(n, up=up); f, l = [[[m + up for m in c] for c in chords(x)] for x in (C_FORGE, C_LAMENT)]; c = f + f + f + l[:8] + f; riff, F, L = T(mel(RIFF, vel=.95)), T(mel(FORGE, vel=.92)), [n for n in T(mel(LAMENT, vel=.9)) if n[0] < 32]
+    low = [n for b in list(range(0, 24, 2)) + list(range(32, 40, 2)) for n in shift(riff, b * 4)] + [n for k in range(8) for n in ((96 + k * 4 + o, .5, l[k][0] + (12 if l[k][0] < 36 else 0), .85) for o in (0, .5, 1.5, 2, 3, 3.5))]
+    P.line('basses', shift(low, up=0), 1.15, .3, swell=0); P.line('cellos', shift(low, up=12), .8, .3, swell=0); P.line('brass', shift([n for n in low if n[0] >= 16], up=12), .85, .25, swell=0); P.struck('spicc', shift(low, up=24), 1.1, .25, human=.004)
+    P.struck('spicc', arp(c, [2, 3, 2, 1, 2, 3, 4, 3], .25, vel=.55 + .1 * mad), .95, -.35, human=.004); P.line('violas', voice(c, 2, 4, 0, .55), .6, 0, trem=True); P.line('violins', voice(c[8:], 3, 4, 32, .55, 12), .5, -.4, trem=True)
+    P.line('horns', shift(F, 32), 1.4, -.2); P.line('brass', shift(F, 32, -12), .8, .15); chant = [(64 + k * 4 + o, d, c[16 + k][i] + 12 * (i < 3), v) for i in (1, 2, 3) for k in range(8) for o, d, v in ((0, .9, .95), (1.5, .4, .8), (2, .9, .9), (3.5, .4, .8))]
+    for i in (0, 1, 2): P.line('ah', chant[i * 32:i * 32 + 32], 1.0, swell=.05)
+    P.line('violins', shift(L, 96, 12), 1.45, -.4); P.line('horns', shift(L, 96), 1.3, -.2); P.line('ah', voice(l[:8], 3, 4, 96, .55, 12), .6)
+    P.line('horns', shift(F, 128), 1.4, -.2); P.line('violins', shift(F, 128, 12), 1.35, -.4); P.line('ah', shift(F, 128, 12), 1.0); P.line('ah', voice(f, 1, 4, 128, .7, 12), .8); P.line('brass', [(128 + k * 4 + o, d, f[k][i], .9) for i in (1,) for k in range(8) for o, d in ((0, 1.4), (1.5, .4), (2.5, 1.2))], .8, .2)
+    if mad: P.line('ah', shift(F, 32, 12), 1.0); P.line('violins', shift(F, 64, 12), 1.1, -.4)
+    beat(P, 'anvil', '....9.......9.5.' if not mad else '..5.9..5..5.9.75', 40, .25, m=74 + up, gain=.95); beat(P, 'anvil', '9.......', 40, m=62 + up, gain=.5); beat(P, 'taiko', '9..7..8.9..7.878' if not mad else '9.779.788.779898', 40, .25, m=29, gain=1.1); beat(P, 'timpani', '9.....6.8...5.5.', 40, .5, m=38 + up, gain=.7); P.struck('cymbal', [(q - 2.2, 4, int(2.2 * 600 / bpm), .75) for q in (32, 64, 96, 128, 160)], .85); return P.finish(level)
+BOAT = "D5:1.5 A4:.5 F#4:1 | G4:1.5 A4:.5 B4:1 | A4:2 D5:1 | C#5:2 A4:1 | B4:1.5 C#5:.5 D5:1 | F#5:1.5 E5:.5 D5:1 | E5:1 C#5:1 A4:1 | D5:3 | F#5:1.5 G5:.5 A5:1 | G5:1.5 F#5:.5 D5:1 | E5:1 F#5:1 G5:1 | F#5:2 A4:1 | B4:1 D5:1 G5:1 | F#5:1.5 E5:.5 D5:1 | E5:2 C#5:1 | D5:3"
+C_BOAT = "D2 A3 D4 F#4 | G2 B3 D4 G4 | F#2 A3 D4 F#4 | A1 A3 C#4 E4 | G2 B3 D4 G4 | B1 B3 D4 F#4 | A1 G3 C#4 E4 | D2 A3 D4 F#4 | D2 A3 D4 F#4 | G2 B3 D4 G4 | C2 G3 C4 E4 | D2 A3 D4 F#4 | G2 B3 D4 G4 | B1 B3 D4 F#4 | A1 G3 C#4 E4 | D2 A3 D4 F#4"
+def river():      # a boat song: harp for the water, and the tune passed from flute to cello to everyone
+    P = Piece(84, 48, 3, slow=.08, dyn=[(0, .55), (16, .66), (30, .78), (38, .95), (48, .56)], seed=15); c, B = chords(C_BOAT), mel(BOAT)
+    P.struck('harp', arp(c * 3, [0, 2, 3, 4, 3, 2], .5, 3, vel=.62), 1.2, -.35, hold=3); P.struck('celesta', arp(c, [None, None, 4, None, 3, None], .5, 3, at=48, vel=.45, up=12), .6, .35); P.struck('pizz', [(3 * k + o, 1, c[k % 16][0] + 12 * (o > 0), .5) for k in range(16, 48) for o in (0, 2)], .8, .2)
+    P.line('flute', B, 1.0, .15); P.line('oo', voice(c, 2, 3, 24, .5), .5); bed(P, c, 48, .55, .95, meter=3); P.line('cello', shift(B, 48, -12), 1.0, .3); P.line('oboe', shift([n for n in B if n[0] >= 24], 48), .5, .2)
+    bed(P, c, 96, .78, 1.05, meter=3); P.line('violins', shift(B, 96), 1.15, -.4); P.line('horns', shift([n for n in B if n[0] >= 24], 96, -12), .7, -.2); P.line('ah', voice(c, 3, 3, 96, .55), .5); return P.finish(-20)
+C_FLOOD = "D2 A3 D4 F4 | Bb1 Bb3 D4 F4 | G1 Bb3 D4 G4 | A1 A3 C#4 E4 | D2 A3 D4 F4 | F2 A3 C4 F4 | Bb1 Bb3 D4 F4 | A1 A3 C#4 G4"
+FLOOD = "D5:1.5 A4:.5 F4:1 | F5:1.5 D5:.5 Bb4:1 | Bb4:1 D5:1 G5:1 | E5:2 A4:1 | A5:1.5 F5:.5 D5:1 | C5:1 F5:1 A5:1 | Bb5:1.5 A5:.5 G5:1 | A5:1 G5:1 E5:1"
+def torrent():      # the same river with the giant in it: the boat song turned to minor and driven hard
+    P = Piece(176, 64, 3, dyn=[(0, .82), (16, .88), (32, .74), (40, .92), (48, 1), (64, .88)], seed=16); c, F = chords(C_FLOOD), mel(FLOOD, vel=.92); al = c * 8; low = [(3 * k + o, d, al[k][0] + 12, .92) for k in range(64) for o, d in ((0, .9), (1.5, .4), (2, .8))]
+    P.line('basses', shift(low, 0, -12), 1.0, .3, swell=0); P.line('cellos', low, .9, .3, swell=0); P.struck('spicc', arp(al, [0, 2, 3, 4, 3, 2], .5, 3, vel=.82, up=12), 1.15, -.35, human=.004); P.struck('spicc', arp(al[32:], [4, 3, 4, 2, 4, 3], .5, 3, at=96, vel=.6, up=12), .8, .35, human=.004); bed(P, al[16:], 48, .6, .7, meter=3, trem=True)
+    P.line('horns', shift(F, 24, -12), 1.35, -.2); P.line('horns', shift(F, 48, -12), 1.3, -.2); P.line('violins', shift(F, 48), 1.1, -.4); P.line('ah', voice(c * 2, 3, 3, 72, .65), .8); P.line('cello', shift(F, 96, -12), 1.2, .3); P.line('oboe', shift(F, 96), .6, .2)
+    P.line('brass', shift(F, 120, -12), .9, .2); P.line('violins', shift(F, 120), 1.2, -.4); P.line('horns', shift(F, 144, -12), 1.4, -.2); P.line('violins', shift(F, 144, 12), 1.25, -.4); P.line('ah', shift(F, 144), 1.05); P.line('ah', voice(c, 1, 3, 144, .7, 12), .7); P.line('ah', voice(c, 3, 3, 168, .75), .9); P.line('horns', shift(F, 168, -12), 1.2, -.2)
+    beat(P, 'taiko', '9..7.68..7.8', 64, .25, m=31, gain=1.0, meter=3); beat(P, 'timpani', '9...6...7.5.', 64, .25, m=38, gain=.65, meter=3); P.struck('cymbal', [(q - 3, 5, 10, .75) for q in (24, 48, 96, 144, 192)], .85); return P.finish(-16.5)
+def stoker(): return forge(122, 13, -17, 0, 0)
+def inferno(): return forge(144, 14, -16.5, 2, 1)
 def fading():
     P = Piece(50, 16, slow=.2, dyn=[(0, .46), (6, .6), (8, .52), (12, .85), (14, .7), (16, .42)], seed=10); c, L = chords(C_LAMENT), mel(LAMENT)
     P.struck('piano', arp(c, [0, 1, 2, 3, 2, 1, 2, 1], .5, vel=.44, up=0), 1, hold=2.4); P.line('cello', L, 1.05, .15); bed(P, c[4:], 16, .42, .85); P.line('violin', shift([n for n in L if n[0] >= 48], up=12), .5, -.3); P.struck('piano', [(k * 4 + 2, 2, c[k][3] + 12, .36) for k in range(16)], .8, hold=4); return P.finish(-20.5)
@@ -245,7 +280,7 @@ def dawn():
     P.struck('timpani', [(k * 4 + o, 2, (full[k][0] - 24) % 12 + 36, v) for k in range(24) for o, v in ((0, .7), (3, .35))] + [(60 + i / 4, .25, 45, .2 + .04 * i) for i in range(16)], .6); P.struck('cymbal', [(29.5, 4, 23, .6), (61.4, 4, 24, .75)], .8)
     end = [(t + 64, d, m, v * .85) for t, d, m, v in T if t >= 32]; P.line('violin', end, .85, -.15); P.struck('piano', arp(a[8:], [0, 1, 2, 3, 4, 3, 2, 1], .5, at=96, vel=.55), 1.1, hold=2.2); P.struck('piano', end, .9, hold=1); bed(P, a[8:], 96, .5, .9); P.struck('celesta', shift(end, up=12, vel=.5), .5, .3); return P.finish(-17.5)
 
-ALL = [title, dawn, giant, forest, marsh, ridge, hunt, brawl, hope, fading, cave, watched]
+ALL = [title, dawn, stoker, inferno, river, torrent, giant, forest, marsh, ridge, hunt, brawl, hope, fading, cave, watched]
 def make(job):
     name, folder = job; y = globals()[name](); path = os.path.join(folder, name + '.wav')
     with wave.open(path, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(y, -1, 1) * 32767 + np.random.default_rng(1).uniform(-.5, .5, y.shape)).astype('<i2').tobytes())

@@ -1,6 +1,6 @@
 // Plays the whole journey with bots, first as two players and then alone (switching characters).
 // Fails if any jump, puzzle, chase or scene cannot be finished.   node test.js [2p|solo|team|net] [-v]
-const { S, DT, LEVEL, reset, step, groundAt, swap, call, EYE } = require('./src/sim.js');
+const { S, DT, LEVEL, reset, step, groundAt, swap, call, wary, mind, EYE } = require('./src/sim.js');
 const assert = require('assert'), V = process.argv.includes('-v');
 const FITCH = 0, DUNN = 1;
 
@@ -69,7 +69,11 @@ function play(solo, line) {
     const [n, b] = S.bodies, live = S.foes.filter(f => !f.dead && f.st !== 'rise' && (f.fight || S.boss || Math.abs(f.x - b.x) < 9)), near = (o, ok) => live.filter(ok).sort((p, q) => Math.abs(p.x - o.x) - Math.abs(q.x - o.x))[0];
     if (solo) { lead(S.dunn.gone ? FITCH : DUNN); heel(); }
     for (const i of solo ? [S.lead] : [0, 1]) {
-      const o = S.bodies[i], m = S.bodies[1 - i], p = inp[i]; p.x = 0; p.held = false; if (o.gone) continue;
+      const o = S.bodies[i], m = S.bodies[1 - i], p = inp[i], big = S.foes.find(f => f.k === 'stoker' && !f.dead); p.x = 0; p.held = false; if (o.gone || o.held) continue;
+      if (big) {      // the boss: get out of the way first, then he breaks it, she burns it, and he throws her in
+        const run = wary(o, big), d = big.x - o.x; if (run) { p.x = run.x; p.jump = !!run.jump; p.held = !!run.hold; continue; } if (!i && big.st === 'breath' && big.t > .3 && Math.abs(d) < 5 && !o.cool) { p.act = true; continue; }
+        if (big.st === 'last') { if (o.carry) p.hit = o.act !== 'throw' && S.fitch.heldT > .3; else if (i) { if (Math.abs(d) > 6) p.x = Math.sign(d); else if (Math.abs(m.x - o.x) < 1.6 && m.ground && !o.cool && ticks % 9 === 0) p.act = true; } else if (Math.abs(m.x - o.x) > .9) p.x = Math.sign(m.x - o.x); continue; }
+      }
       if (m.gone && m.fell) { p.x = Math.abs(m.fell.x - o.x) > .8 ? Math.sign(m.fell.x - o.x) : 0; continue; }
       const f = near(o, i ? f => f.k !== 'shade' || f.stun : f => !f.armor) || near(o, () => true); if (!f) continue; const d = f.x - o.x, far = Math.abs(d);
       if (i) { if (far > 1.6) p.x = Math.sign(d); else if (ticks % 14 === 0) { o.face = Math.sign(d) || 1; p.hit = true; } }
@@ -94,23 +98,26 @@ function play(solo, line) {
   // the giant is looking: tuck in close, or stand behind stone
   if (solo) { lead(DUNN); heel(); }
   until('past the eye', () => S.bodies.every(b => b.x > 213), () => { const c = LEVEL.covers.find(c => c > S.fitch.x - 1), t = S.eye ? S.eye.t % EYE.look : 0, hide = c && c - S.fitch.x < 1.4 && t > EYE.drink - .9; const x = hide ? c : 215; if (solo) steer(S.lead, x); else { steer(0, x); steer(1, x); } }, 90);
-  fight(4); both(246); go(DUNN, 250.8); if (solo && !S.fitch.wait) call(); if (Math.abs(S.fitch.x - 250) > 3) go(FITCH, 249.8); act(DUNN); assert(S.dunn.brace, 'brace'); wait(.8); go(FITCH, 257, { tol: .5 }); assert(S.on.lock, 'lock');
-  both(258); go(DUNN, 264.4, { push: 1, limit: 12 }); assert(S.on.press, 'boulder on the plate ' + S.boulders[1].x);
-  for (const i of [DUNN, FITCH]) { if (body(i).x > 272) continue; go(i, 268.4, { limit: 12 }); until('lift down', () => S.lifts[1].k === 0, null, 10); go(i, 271); until('lift up', () => body(i).y > 1.2, null, 12); go(i, 276 + i); }
-  fight(5);   both(282.5); go(DUNN, 283.6); S.dunn.face = 1; if (solo) S.fitch.wait = true; if (Math.hypot(S.fitch.x - S.dunn.x) < 1.9) go(FITCH, 280.5); act(DUNN); wait(1); assert(S.cracks[0].broken, 'crack'); both(286.5, { limit: 20 }); gloom(2); both(291); go(FITCH, 292); act(FITCH); assert(S.on.gears);
-  for (const i of [DUNN, FITCH]) go(i, 317.5, { limit: 90 });
-  fight(6); go(FITCH, 320, { tol: .4 }); go(DUNN, 325, { tol: .4 }); wait(.2); assert(S.on.twin, 'twin plates'); both(336);
+  fight(4); both(233, { limit: 20 }); go(FITCH, 234); act(FITCH); assert(S.on.ferry, 'the ferry lamp');
+  if (solo) { lead(DUNN); heel(); } until('casting off', () => S.boat.sail, () => { if (solo) steer(S.lead, 241); else { steer(0, 242); steer(1, 240); } }, 20);
+  { const t0 = ticks, h0 = log.hurt || 0; until('the crossing', () => !S.boat.l && S.mode === 'play', () => { for (const p of inp) { p.x = 0; p.held = false; } if (S.mode !== 'play' || S.retry) return; scrap(); for (const i of solo ? [S.lead] : [0, 1]) { const b = S.bodies[i], m = !b.gone && mind(b); if (m) { Object.assign(inp[i], { x: m.x, jump: !!m.jump, held: !!m.hold, act: !!m.act, hit: !!m.hit && ticks % 4 === 0 }); if (m.turn && !b.act) b.face = m.turn; } } }, 200); T0.river = `river ${((ticks - t0) * DT).toFixed(0)}s hurt ${(log.hurt || 0) - h0}`; }
+  both(546); go(DUNN, 550.8); if (solo && !S.fitch.wait) call(); if (Math.abs(S.fitch.x - 550) > 3) go(FITCH, 549.8); act(DUNN); assert(S.dunn.brace, 'brace'); wait(.8); go(FITCH, 557, { tol: .5 }); assert(S.on.lock, 'lock');
+  both(558); go(DUNN, 564.4, { push: 1, limit: 12 }); assert(S.on.press, 'boulder on the plate ' + S.boulders[1].x);
+  for (const i of [DUNN, FITCH]) { if (body(i).x > 572) continue; go(i, 568.4, { limit: 12 }); until('lift down', () => S.lifts[1].k === 0, null, 10); go(i, 571); until('lift up', () => body(i).y > 1.2, null, 12); go(i, 576 + i); }
+  fight(5);   both(582.5); go(DUNN, 583.6); S.dunn.face = 1; if (solo) S.fitch.wait = true; if (Math.hypot(S.fitch.x - S.dunn.x) < 1.9) go(FITCH, 580.5); act(DUNN); wait(1); assert(S.cracks[0].broken, 'crack'); both(586.5, { limit: 20 }); gloom(2); both(591); go(FITCH, 592); act(FITCH); assert(S.on.gears);
+  for (const i of [DUNN, FITCH]) { lead(i); until('over the wheels', () => { inp[i].x = 0; return ticks % 830 > 90 && steer(i, 617.5); }, () => { if (!solo) inp[1 - i].x = 0; }, 90); inp[i].x = 0; settle(); }
+  fight(6); go(FITCH, 620, { tol: .4 }); go(DUNN, 625, { tol: .4 }); wait(.2); assert(S.on.twin, 'twin plates'); both(636);
   // run
   const t0 = ticks; if (solo) { lead(DUNN); heel(); }
   until('the chase', () => S.mode === 'plunge', () => {
     const m = S.hunt && S.hunt.mark, L = solo ? [S.lead] : [0, 1];
-    for (const i of L) { const b = body(i); steer(i, 460); if (b.x > 438 && b.x < 452) inp[i].x = 1; if (m && b.x < m.x && m.x - b.x < 2.2 && b.ground && groundAt(b.x) > -50) inp[i].x = m.t > .2 ? 0 : 1; }
-    if (S.fitch.x > 419 && S.fitch.x < 427 && !S.fitch.cool && S.blooms[2].open < 3) { if (solo) { if (S.lead) swap(); S.dunn.wait = false; } inp[0].act = true; }
-    if (solo && S.fitch.x > 419 && S.lead === 0 && S.blooms[2].open > 3) { swap(); S.fitch.wait = false; }
+    for (const i of L) { const b = body(i); steer(i, 760); if (b.x > 738 && b.x < 752) inp[i].x = 1; if (m && b.x < m.x && m.x - b.x < 2.2 && b.ground && groundAt(b.x) > -50) inp[i].x = m.t > .2 ? 0 : 1; }
+    if (S.fitch.x > 719 && S.fitch.x < 727 && !S.fitch.cool && S.blooms[2].open < 3) { if (solo) { if (S.lead) swap(); S.dunn.wait = false; } inp[0].act = true; }
+    if (solo && S.fitch.x > 719 && S.lead === 0 && S.blooms[2].open > 3) { swap(); S.fitch.wait = false; }
   }, 240);
   const chase = (ticks - t0) * DT;
   until('landing', () => S.mode === 'play', null, 12); assert(S.cradle); until('carry her', () => S.mode === 'rekindle', () => { inp[1].x = 1; }, 40); until('rekindled', () => S.mode === 'play', () => { inp[1].x = 0; }, 12);
-  fight(7); both(505, { limit: 60 }); until('it cries', () => S.boss && S.boss.state !== 'cry');
+  fight(7); both(805, { limit: 60 }); until('it cries', () => S.boss && S.boss.state !== 'cry');
   // three locks: dodge, pin, throw, light
   until('the giant', () => S.mode === 'finale', () => {
     const B = S.boss, [n, b] = S.bodies; if (n.gone || b.gone) { inp[0].x = inp[1].x = 0; return; }
@@ -132,7 +139,7 @@ function play(solo, line) {
 
 // every checkpoint must be a safe place to come back to, including after closing the game
 function checkpoints() {
-  LEVEL.checkpoints.forEach((x, i) => { reset(false, i); for (let k = 0; k < 90; k++) step([{ x: 0 }, { x: 0 }]); for (const b of S.bodies) if (i) assert(!b.gone && Math.abs(b.x - x) < 2, `checkpoint ${x} is not safe for ${b.kind} (${b.x.toFixed(1)}, ${b.y.toFixed(1)})`); });
+  LEVEL.checkpoints.forEach((x, i) => { reset(false, i); for (let k = 0; k < 90; k++) step([{ x: 0 }, { x: 0 }]); for (const b of S.bodies) if (i) assert(!b.gone && (S.boat.sail ? Math.abs(b.x - S.boat.x) < 4.6 : Math.abs(b.x - x) < 2), `checkpoint ${x} is not safe for ${b.kind} (${b.x.toFixed(1)}, ${b.y.toFixed(1)})`); });
 }
 // at the lake: drinking is safe, the light is not, it never walks backwards, and it does not kill the same way twice running
 function lake() {
@@ -143,9 +150,9 @@ function lake() {
 }
 // neither of them can win alone what was made for two
 function together() {
-  const { newFoe, strike } = require('./src/sim.js'); reset(false, 12); const h = newFoe('husk', 280, 273, 284), a = { by: 'fitch', dir: 1 }, b = { by: 'dunn', dir: 1 };
+  const { newFoe, strike } = require('./src/sim.js'); reset(false, 12); const h = newFoe('husk', 580, 573, 584), a = { by: 'fitch', dir: 1 }, b = { by: 'dunn', dir: 1 };
   for (let i = 0; i < 20; i++) strike(h, 1, a); assert(h.armor === 4 && h.hp === 8, 'light must not break stone'); strike(h, 1, b); strike(h, 1, b); strike(h, 2, { ...b, heavy: true }); assert(h.armor === 0 && h.open > 0, 'his blows open it');
-  strike(h, 1, b); assert(h.hp === 7.5); strike(h, 1, a); assert(h.hp === 5.5, 'her light burns the core'); const g = newFoe('gloom', 280, 273, 284); strike(g, 1, a); strike(g, 1, b); assert(g.hp === 1, 'lit shadows break twice as fast');
+  strike(h, 1, b); assert(h.hp === 7.5); strike(h, 1, a); assert(h.hp === 5.5, 'her light burns the core'); const g = newFoe('gloom', 580, 573, 584); strike(g, 1, a); strike(g, 1, b); assert(g.hp === 1, 'lit shadows break twice as fast');
 }
 // Clumsy hands: every teamwork spot, from random places, with badly timed presses. Each must be passed anyway.
 function clumsy(runs = 40) {
@@ -166,15 +173,16 @@ function clumsy(runs = 40) {
     if (n.y > 3 && n.ground) { p[0].x = to(n, 55); p[0].act = ev('f', .3, 1); p[1].x = b.y > 3.2 ? 1 : to(b, 48.6, 1.1); if (b.on && b.y < 3.3) p[1].x = 0; p[1].act = mash && ev('d', .2, .8); }
     else { p[1].act = ev('d', .15, 1.1); p[1].x = b.carry ? lean : n.held ? 0 : to(b, n.x, 1.9); if (mash) p[0].act = ev('f', .2, .9); } };
   all.push(spot('ledge, calm', 25, false, [], [[41, 49.6], [41, 49.5]], top, ledge(false, 0)), spot('ledge, mashing, leaning right', 25, false, [], [[41, 49.6], [41, 49.5]], top, ledge(true, 1)), spot('ledge, leaning left', 40, false, [], [[45, 49.6], [45, 49.5]], top, ledge(true, -1)));
+  all.push(spot('ledge, thrown with the fight button', 25, false, [], [[41, 49.6], [41, 49.5]], top, (p, ev, t) => { ledge(false, 0)(p, ev, t); if (B().carry) { p[1].hit = p[1].act; p[1].act = false; } }));
   all.push(spot('ledge, alone', 30, true, [], [[43, 49], [43, 49]], top, (p, ev) => { const n = N(), b = B(); if (S.lead) { p[1].act = ev('d', .15, 1); p[1].x = b.carry ? 0 : to(b, n.x, 1.9); } else { p[0].x = to(n, 55); p[0].act = n.y > 3 && ev('f', .3, 1); } }));
   all.push(spot('thorn wall, carrying her', 12, false, [], [[8, 11], [8, 11]], () => !!S.fight, p => { p[1].x = 1; }, () => { S.won[0] = false; B().carry = N().held = true; N().heldT = 9; }));
   all.push(spot('thorn wall, friend left behind', 12, false, [], [[8, 12], [22, 26]], () => !!S.fight, p => { p[1].x = 1; }, () => { S.won[0] = false; }));
-  all.push(spot('heavy gate, only walking', 15, false, ['bowl1'], [[245, 251], [245, 251]], () => S.on.lock, p => { p[0].x = p[1].x = 1; }));
-  all.push(spot('heavy gate, mashing', 25, false, ['bowl1'], [[245, 251], [245, 251]], () => S.on.lock, (p, ev) => { p[0].x = 1; p[1].x = N().held ? -1 : 1; p[1].act = ev('d', .2, .9); }));
-  all.push(spot('boulder, from either side', 30, false, ['bowl1', 'lock'], [[255, 257], [255, 264]], () => S.on.press, (p, ev, t) => { const b = B(), o = S.boulders[1]; if (!t) b.back = b.x > o.x; if (b.x < o.x - 1.4) b.back = false; p[1].x = b.back ? -1 : 1; if (b.back) { p[1].jump = ev('j', .3, .7); p[1].held = true; } }));
-  all.push(spot('second lift, both', 30, false, ['bowl1', 'lock', 'press'], [[267, 272], [267, 272]], () => S.bodies.every(b => b.y > 1.2), p => { S.bodies.forEach((b, i) => p[i].x = b.y > 1.2 ? 1 : b.on ? 0 : to(b, 271, 1)); }, () => { S.boulders[1].x = 266; }));
-  all.push(spot('cracked wall, any button', 15, false, ['bowl1', 'lock', 'press'], [[279, 283], [279, 283.5]], () => S.cracks[0].broken, (p, ev) => { p[0].x = 1; p[1].x = 1; if (R() < .5) p[1].act = ev('d', .2, .9); else p[1].hit = ev('h', .2, .9); }));
-  all.push(spot('twin plates', 15, false, ['bowl1', 'lock', 'press', 'gears'], [[317, 327], [317, 327]], () => S.on.twin, p => { const [a, b] = N().x < B().x ? [0, 1] : [1, 0]; p[a].x = to(S.bodies[a], 320, .8); p[b].x = to(S.bodies[b], 325, .8); }));
+  all.push(spot('heavy gate, only walking', 15, false, ['bowl1'], [[545, 551], [545, 551]], () => S.on.lock, p => { p[0].x = p[1].x = 1; }));
+  all.push(spot('heavy gate, mashing', 25, false, ['bowl1'], [[545, 551], [545, 551]], () => S.on.lock, (p, ev) => { p[0].x = 1; p[1].x = N().held ? -1 : 1; p[1].act = ev('d', .2, .9); }));
+  all.push(spot('boulder, from either side', 30, false, ['bowl1', 'lock'], [[555, 557], [555, 564]], () => S.on.press, (p, ev, t) => { const b = B(), o = S.boulders[1]; if (!t) b.back = b.x > o.x; if (b.x < o.x - 1.4) b.back = false; p[1].x = b.back ? -1 : 1; if (b.back) { p[1].jump = ev('j', .3, .7); p[1].held = true; } }));
+  all.push(spot('second lift, both', 30, false, ['bowl1', 'lock', 'press'], [[567, 572], [567, 572]], () => S.bodies.every(b => b.y > 1.2), p => { S.bodies.forEach((b, i) => p[i].x = b.y > 1.2 ? 1 : b.on ? 0 : to(b, 571, 1)); }, () => { S.boulders[1].x = 566; }));
+  all.push(spot('cracked wall, any button', 15, false, ['bowl1', 'lock', 'press'], [[579, 583], [579, 583.5]], () => S.cracks[0].broken, (p, ev) => { p[0].x = 1; p[1].x = 1; if (R() < .5) p[1].act = ev('d', .2, .9); else p[1].hit = ev('h', .2, .9); }));
+  all.push(spot('twin plates', 15, false, ['bowl1', 'lock', 'press', 'gears'], [[617, 627], [617, 627]], () => S.on.twin, p => { const [a, b] = N().x < B().x ? [0, 1] : [1, 0]; p[a].x = to(S.bodies[a], 620, .8); p[b].x = to(S.bodies[b], 625, .8); }));
   return [all.every(Boolean), out];
 }
 const only = process.argv.find(a => /^(2p|solo|team|net)$/.test(a));

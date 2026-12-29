@@ -7,7 +7,7 @@ const G = {
   uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uStars: { value: 1 }, uMoon: { value: 1 },
   uLP: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -999, 0, 1)) }, uLC: { value: Array.from({ length: NL }, () => V3()) },
   uSpotP: { value: V3() }, uSpotD: { value: V3(0, -1, 0) }, uSpotC: { value: V3() }, uSpotA: { value: .95 },
-  uPush: { value: [V3(0, -99, 0), V3(0, -99, 0)] }, uBloomR: { value: 0 }, uBloomO: { value: V3() }, uVein: { value: 0 }, uWind: { value: 1 }, uFar0: { value: 17 },
+  uPush: { value: [V3(0, -99, 0), V3(0, -99, 0)] }, uBloomR: { value: 0 }, uBloomO: { value: V3() }, uVein: { value: 0 }, uWind: { value: 1 }, uFar0: { value: 17 }, uLow: { value: 0 },
 };
 
 const GLSL = {
@@ -15,11 +15,12 @@ const GLSL = {
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }`,
   sky: `
-uniform vec3 uTop,uHor,uSunDir,uSun; uniform float uStars,uMoon;
+uniform vec3 uTop,uHor,uSunDir,uSun; uniform float uStars,uMoon,uLow;
+vec3 moonDir(){ return normalize(vec3(-.26+.42*uLow,.36-.225*uLow,-.9)); }
 vec3 skyCol(vec3 d){
   float h=clamp(d.y*2.3+.16,0.,1.); vec3 c=mix(uHor,uTop,pow(h,.62));
-  float m=max(dot(d,normalize(vec3(-.26,.36,-.9))),0.);
-  return c+uSun*uMoon*(pow(m,26.)*.055+pow(m,6.)*.03);
+  float m=max(dot(d,moonDir()),0.);
+  return c+uSun*uMoon*(pow(m,26.)*.055+pow(m,6.)*.03)+uSun*uLow*(pow(m,60.)*.16+pow(m,9.)*.05);
 }`,
   shadow: `
 uniform sampler2D uShadow; uniform mat4 uShadowM;
@@ -147,11 +148,11 @@ function paint(kind, o = {}) {
 const SKYV = `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`;
 const SKYF = `precision highp float; varying vec3 vD; uniform float uTime; ${GLSL.noise}${GLSL.sky}
 void main(){ vec3 d=normalize(vD), c=skyCol(d);
-  vec3 md=normalize(vec3(-.26,.36,-.9)); float m=dot(d,md), disc=smoothstep(.99885,.9991,m);
+  vec3 md=moonDir(); float m=dot(d,md), disc=smoothstep(.99885-.0028*uLow,.9991-.0028*uLow,m);
   vec2 p=d.xy/max(.2,-d.z); float st=h1(floor(p*150.)); vec2 q=fract(p*150.)-.5;
   c+=vec3(.8,.9,1.)*smoothstep(.985,1.,st)*smoothstep(.32,.0,length(q))*(.6+.4*sin(uTime*2.+st*400.))*uStars*smoothstep(.02,.35,d.y)*(1.-disc)*1.6;
   float cl=vn(p*vec2(2.2,5.)+uTime*.008)*.6+vn(p*vec2(5.,12.)-uTime*.012)*.4; c+=uSun*smoothstep(.45,.95,cl)*.09*smoothstep(-.05,.3,d.y);
-  c+=uSun*disc*uMoon*(1.5-.5*vn(d.xy*90.))*1.4;
+  c+=uSun*disc*uMoon*(1.5-.5*vn(d.xy*90.))*(1.4-.8*uLow);
   gl_FragColor=vec4(c,1.); }`;
 
 const FULLV = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
