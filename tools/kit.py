@@ -64,11 +64,18 @@ def paint(o, fn, smooth=True):
         c, g = fn(v.co, normals[i])
         at.data[i].color = (c[0], c[1], c[2], g)
     me.color_attributes.active_color = at
+    pb = me.attributes.get("_pbr") or me.attributes.new("_pbr", "FLOAT2", "POINT"); v = getattr(fn, "pbr", (0, 0)); pb.data.foreach_set("vector", list(v) * len(me.vertices))      # how much it is metal, how smooth it is
     me.materials.clear(); me.materials.append(paint_mat())
     for p in me.polygons:
         p.use_smooth = smooth
     show(.02)
     return o
+
+
+def surf(fn, metal=0, smooth=0):
+    """The same paint on another material."""
+    g = lambda p, n: fn(p, n)
+    g.pbr = (metal, smooth); return g
 
 
 def flat(h, glow=0, dark=.55):
@@ -138,6 +145,20 @@ def leaf(root, tip, width, fold=.25, curl=.15, seg=5, up=(0, 0, 1)):
     return obj(me)
 
 
+def features(parts, bones, at, wide, eye, mouth, iris="#c98a3a", brow="#2c1c18", lift=.06, dark="#140d0c"):
+    """Eyes, brows and a mouth, each on its own small bone, so the game can blink, frown and speak with them.
+    at = between the eyes; wide = eye to middle; eye = (w, h) of one eye; mouth = (width, how far below, how far in)"""
+    x0, y, z = at; w, h = eye
+    for s, n in ((1, "L"), (-1, "R")):
+        x = x0 + s * wide; bones["eye" + n] = ((x, y, z), (x, y, z + .05), "head"); bones["brow" + n] = ((x, y, z + h + lift * .5), (x, y - .05, z + h + lift * .5), "head")
+        parts.append((paint(ball((x, y, z), (w, w * .42, h), (0, 0, s * .22), seg=16), lambda p, q: (mix(rgb(iris), rgb(dark), max(0, min(1, .9 + (p.z - z) / h * 1.5))), .12)), "eye" + n))
+        parts.append((paint(ball((x + w * .3, y - w * .4, z + h * .42), (w * .3, w * .14, h * .26), seg=8), lambda p, q: (rgb("#ffffff"), .8)), "eye" + n))
+        parts.append((paint(leaf((x - s * w * .95, y + .004, z + h + lift * .42), (x + s * w * 1.35, y + .016, z + h + lift * .5), h * .2, fold=.1, curl=-.12, seg=5, up=(0, -1, 0)), flat(brow)), "brow" + n))
+    if mouth:
+        mw, md, mi = mouth; mz = z - md; bones["mouth"] = ((x0, y + mi, mz), (x0, y + mi, mz + .05), "head")
+        parts.append((paint(ball((x0, y + mi, mz), (mw, mw * .5, mw * .7), seg=14, warp=lambda a, b, c: (a, b, c + .55 * a * a - .2)), lambda p, q: (rgb("#c9554a") if p.z < mz - mw * .22 else rgb("#4a1512"), .1)), "mouth"))
+
+
 def join(parts, name):
     parts = [p for p in parts if p]
     for o in bpy.context.selected_objects: o.select_set(False)
@@ -159,7 +180,9 @@ def slim(o, ratio):
 class Rig:
     """bones = {name: (head, tail, parent)}; parts = [(object, bone name | list of candidate bones)]"""
 
-    def __init__(self, name, bones, parts, soft=5):
+    def __init__(self, name, bones, parts, soft=5, girth=None, skin=None):
+        """girth: how thick the body is round a bone. skin: a mesh of its own on the same bones, as (object, candidate bones)"""
+        girth = girth or {}
         arm = bpy.data.armatures.new(name)
         self.o = bpy.data.objects.new(name, arm)
         bpy.context.collection.objects.link(self.o)
@@ -170,7 +193,7 @@ class Rig:
             if p: e.parent = arm.edit_bones[p]
         bpy.ops.object.mode_set(mode="OBJECT")
         self.bones, self.rest = bones, {b.name: b.matrix_local.to_3x3() for b in arm.bones}
-        for o, who in parts:
+        for o, who in parts + ([skin] if skin else []):
             cand = [who] if isinstance(who, str) else who
             groups = {b: o.vertex_groups.new(name=b) for b in cand}
             for v in o.data.vertices:
@@ -178,13 +201,14 @@ class Rig:
                 for b in cand:
                     h, t = Vector(bones[b][0]), Vector(bones[b][1]); d = t - h
                     k = max(0, min(1, (v.co - h).dot(d) / d.length_squared))
-                    w[b] = 1 / max(.02, (v.co - h - d * k).length) ** soft
+                    w[b] = 1 / max(.02, (v.co - h - d * k).length / (girth.get(b, 1) if o is (skin or [0])[0] else 1)) ** soft
                 top = sorted(w.items(), key=lambda x: -x[1])[:4]; s = sum(x[1] for x in top)
                 for b, x in top:
                     if x / s > .02: groups[b].add([v.index], x / s, "REPLACE")
         self.mesh = join([p[0] for p in parts], name + "_mesh")
         self.mesh.parent = self.o
         m = self.mesh.modifiers.new("arm", "ARMATURE"); m.object = self.o
+        if skin: skin[0].parent = self.o; skin[0].modifiers.new("arm", "ARMATURE").object = self.o; self.skin = skin[0]
         self.o.animation_data_create()
         for pb in self.o.pose.bones: pb.rotation_mode = "QUATERNION"
 
@@ -238,7 +262,7 @@ def export(path, objects):
         for c in o.children_recursive: c.select_set(True)
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_animation_mode="ACTIONS",
-                              export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_normals=True, export_texcoords=False,
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_attributes=True, export_normals=True, export_texcoords=False,
                               export_force_sampling=True, export_optimize_animation_size=True, export_skins=True, export_apply=False)
     print("exported", path, os.path.getsize(path) // 1024, "KB")
 
@@ -273,8 +297,15 @@ def snap(path):
 
 
 # ------------------------------------------------------------------ hard surface
-def machined(o, bevel=.03, segs=2):
+SEGS = [2]      # how finely edges are rounded; 0 leaves them sharp, for things seen small or in great numbers
+
+
+def machined(o, bevel=.03, segs=None):
     """Crisp bevelled edges with flat faces: a bevel plus weighted normals."""
+    if segs is None: segs = SEGS[0]
+    if not segs:
+        for p in o.data.polygons: p.use_smooth = False
+        return o
     b = o.modifiers.new("bevel", "BEVEL"); b.width = bevel; b.segments = segs; b.limit_method = "ANGLE"; b.angle_limit = math.radians(35); b.harden_normals = False
     o.modifiers.new("wn", "WEIGHTED_NORMAL").keep_sharp = True
     for p in o.data.polygons: p.use_smooth = True
@@ -323,7 +354,7 @@ def metal(base="#8a6a3c", hi="#e6c27a", patina="#2f6f68", grime=.5):
         c = mix(b * .45, b, .5 + .5 * n.z)
         c = mix(c, h, max(0, n.z - .55) * 1.1 + max(0, w - .25) * .5)
         return mix(c, g, max(0, grime * (.55 - n.z * .5) + w * .7 - .12)), 0
-    return fn
+    return surf(fn, 1, .72)
 
 
 def stone(base="#5d6a78", moss="#3f7a52", amt=.7):
@@ -331,4 +362,4 @@ def stone(base="#5d6a78", moss="#3f7a52", amt=.7):
     def fn(p, n):
         w = noise.noise(p * 1.4) * .6 + noise.noise(p * 5) * .4
         return mix(mix(b * .4, b * (1.1 + .3 * w), .5 + .5 * n.z), m, amt * max(0, n.z - .25 + w * .6)), 0
-    return fn
+    return surf(fn, 0, .35)

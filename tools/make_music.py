@@ -280,7 +280,27 @@ def dawn():
     P.struck('timpani', [(k * 4 + o, 2, (full[k][0] - 24) % 12 + 36, v) for k in range(24) for o, v in ((0, .7), (3, .35))] + [(60 + i / 4, .25, 45, .2 + .04 * i) for i in range(16)], .6); P.struck('cymbal', [(29.5, 4, 23, .6), (61.4, 4, 24, .75)], .8)
     end = [(t + 64, d, m, v * .85) for t, d, m, v in T if t >= 32]; P.line('violin', end, .85, -.15); P.struck('piano', arp(a[8:], [0, 1, 2, 3, 4, 3, 2, 1], .5, at=96, vel=.55), 1.1, hold=2.2); P.struck('piano', end, .9, hold=1); bed(P, a[8:], 96, .5, .9); P.struck('celesta', shift(end, up=12, vel=.5), .5, .3); return P.finish(-17.5)
 
-ALL = [title, dawn, stoker, inferno, river, torrent, giant, forest, marsh, ridge, hunt, brawl, hope, fading, cave, watched]
+ROW = """D5:1.5 B4:.5 G4:1 A4:1 | B4:1 D5:1 E5:1.5 D5:.5 | C5:1 E5:1 G5:1 E5:1 | D5:3 B4:.5 C5:.5 | D5:1.5 B4:.5 G5:1 F#5:1 | E5:1 C5:1 A4:1.5 B4:.5 | C5:1 B4:1 A4:1 F#4:1 | G4:3 -:1 |
+E5:1 G5:1 C6:1.5 B5:.5 | B5:1 G5:1 D5:2 | E5:1 F#5:1 G5:1 A5:1 | B5:2 A5:2 | C6:1 B5:1 A5:1 G5:1 | F#5:1 D5:1 G5:1.5 F#5:.5 | E5:1 G5:1 F#5:1 A5:1 | G5:3 -:1"""
+C_ROW = "G2 B3 D4 G4 | G2 B3 D4 G4 | C2 G3 C4 E4 | G2 B3 D4 G4 | E2 B3 E4 G4 | A2 A3 C4 E4 | D2 A3 C4 F#4 | G2 B3 D4 G4 | C2 G3 C4 E4 | G2 B3 D4 G4 | A2 A3 C4 E4 | D2 A3 D4 F#4 | C2 G3 C4 E4 | B1 B3 D4 F#4 | D2 A3 C4 F#4 | G2 B3 D4 G4"
+def row():      # Lantern Row has a tune of its own: washing on the line, apples being counted
+    P = Piece(100, 32, slow=.04, dyn=[(0, .6), (8, .7), (16, .74), (24, .9), (32, .62)], seed=17); c, T = chords(C_ROW), mel(ROW); two = c * 2
+    P.struck('pizz', [(k * 4 + o, 1, two[k][i] + (12 if i == 0 else 0), v) for k in range(32) for o, i, v in ((0, 0, .7), (1, 2, .42), (2, 1, .55), (3, 3, .42))], 1.05, .25); P.struck('harp', arp(two, [None, 2, 3, None, 4, 3, 2, None], .5, vel=.45), .8, -.35, hold=2)
+    P.line('clarinet', shift([n for n in T if n[0] < 32], up=0), 1.0, .15); P.line('flute', [n for n in T if n[0] >= 32], .95, -.1); P.line('oboe', shift([n for n in T if n[0] < 32], 64), .75, .2); P.line('violins', shift([n for n in T if n[0] >= 32], 64), .95, -.4); P.line('cello', voice(c, 1, 4, 64, .5), .7, .3); bed(P, c, 64, .4, .8, high=False)
+    P.struck('celesta', [(k * 4 + 3, 1, two[k][3] + 24, .35) for k in range(8, 32, 2)], .6, .4); return P.finish(-20.5)
+def feast():      # the same tune with its boots on: Lamp Night, everybody in the square
+    P = Piece(150, 48, slow=.02, dyn=[(0, .7), (16, .82), (32, .95), (48, .8)], seed=18); c, T = chords(C_ROW), mel(ROW, vel=.9); al = c * 3
+    P.struck('pizz', [(k * 4 + o, 1, al[k][i] + (12 if i == 0 else 0), v) for k in range(48) for o, i, v in ((0, 0, .9), (1, 2, .6), (1, 3, .5), (2, 1, .75), (3, 2, .6), (3, 3, .5))], 1.25, .2); P.struck('spicc', arp(al, [1, 2, 3, 2, 1, 3, 2, 3], .5, vel=.55, up=12), .8, -.35, human=.004)
+    P.line('violins', T, 1.15, -.35); P.line('flute', shift(T, 64, 0), 1.1, .1); P.line('clarinet', shift(T, 64, -12), .9, .3); P.line('violins', shift(T, 128), 1.2, -.35); P.line('horns', shift(T, 128, -12), .9, -.1); bed(P, c, 128, .55, .9); P.struck('celesta', shift(T, 128, 12, .5), .7, .4)
+    beat(P, 'taiko', '6..4..5.6..4.455', 48, m=43, gain=.45); beat(P, 'timpani', '6.....4.', 48, m=43, gain=.35); return P.finish(-19.5)
+WOOD = "B4:2 G5:1.5 F#5:.5 | E5:3 D5:1 | C5:1 E5:1 A5:1.5 G5:.5 | F#5:4 | G5:1.5 F#5:.5 E5:1 B4:1 | C5:2 D5:1 E5:1 | D5:1 B4:1 A4:1 C5:1 | B4:4 | E5:1.5 F#5:.5 G5:1 B5:1 | A5:3 G5:1 | F#5:1 G5:1 A5:1 D5:1 | G5:4 | C5:1.5 D5:.5 E5:1 G5:1 | F#5:1.5 E5:.5 D#5:2 | E5:4 | -:4"
+C_WOOD = "E2 B3 E4 G4 | C2 G3 C4 E4 | A1 A3 C4 E4 | D2 A3 D4 F#4 | E2 B3 E4 G4 | A1 A3 C4 E4 | B1 F#3 A3 D4 | E2 B3 E4 G4 | C2 G3 C4 E4 | A1 A3 C4 E4 | D2 A3 D4 F#4 | G2 B3 D4 G4 | C2 G3 C4 E4 | B1 A3 B3 D#4 | E2 B3 E4 G4 | E2 B3 E4 G4"
+def wood():      # leaves coming down, and something old listening
+    P = Piece(76, 32, slow=.1, dyn=[(0, .5), (10, .68), (16, .6), (26, .88), (32, .5)], seed=19); c, T = chords(C_WOOD), mel(WOOD); al = c * 2
+    P.struck('harp', arp(al, [0, 2, 3, 4, 3, 2, 1, 2], .5, vel=.55), 1.05, -.35, hold=3); P.struck('celesta', arp(al, [None, None, None, 4, None, None, 5, None], .5, vel=.4, up=12), .6, .4); P.line('basses', voice(al, 0, 4, 0, .4), .6, .3); P.line('oo', voice(c, 3, 4, 0, .4), .45)
+    P.line('oboe', T, .95, .15); bed(P, c, 64, .52, .95); P.line('cello', shift(T, 64, -12), 1.05, .25); P.line('violins', shift([n for n in T if n[0] >= 32], 64), .85, -.4); P.line('clarinet', shift([n for n in T if n[0] >= 32], 0, -12), .5, -.2); return P.finish(-20.5)
+
+ALL = [row, feast, wood, title, dawn, stoker, inferno, river, torrent, giant, forest, marsh, ridge, hunt, brawl, hope, fading, cave, watched]
 def make(job):
     name, folder = job; y = globals()[name](); path = os.path.join(folder, name + '.wav')
     with wave.open(path, 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(y, -1, 1) * 32767 + np.random.default_rng(1).uniform(-.5, .5, y.shape)).astype('<i2').tobytes())

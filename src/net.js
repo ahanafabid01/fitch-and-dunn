@@ -4,11 +4,11 @@ if (typeof require !== 'undefined' && typeof S === 'undefined') Object.assign(gl
 
 // ---- sharing the state: only what changed since last time, with links between things sent as names
 const Sync = (() => {
-  const LISTS = ['lifts', 'bowls', 'buttons', 'gates', 'cracks', 'boulders', 'blooms', 'lilies', 'bouncers', 'planks', 'lights', 'drift'];
+  const LISTS = ['lifts', 'bowls', 'buttons', 'gates', 'cracks', 'boulders', 'blooms', 'lilies', 'bouncers', 'planks', 'lights', 'drift', 'pads', 'pends', 'thorns', 'bells', 'props', 'folk', 'movers', 'rings', 'slabs'];
   const SKIP = new Set([...LISTS, 'foes', 'fitch', 'dunn', 'bodies', 'events', 'trail', 'solo', 'lead']), OWN = new Set(['art', 'px', 'py', 'sx', 'sy', 'gy', 'id']);      // OWN: what each screen keeps for itself
   let sent = {}, base = {}, ids = 0;
   const things = () => { const m = new Map([['fitch', S.fitch], ['dunn', S.dunn]]); for (const l of LISTS) S[l].forEach((o, i) => m.set(l + i, o)); for (const f of S.foes) if (f.id) m.set('foe' + f.id, f); return m; };
-  const enc = (v, names) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : !v || typeof v !== 'object' ? v ?? null : names.has(v) ? '@' + names.get(v) : Array.isArray(v) ? v.map(q => enc(q, names)) : Object.fromEntries(Object.entries(v).filter(([k]) => !OWN.has(k)).map(([k, q]) => [k, enc(q, names)]));
+  const enc = (v, names) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : !v || typeof v !== 'object' ? v ?? null : names.has(v) ? '@' + names.get(v) : Array.isArray(v) ? v.map(q => enc(q, names)) : Object.fromEntries(Object.entries(v).filter(([k]) => k === 'id' || !OWN.has(k)).map(([k, q]) => [k, enc(q, names)]));
   const dec = (v, all) => typeof v === 'string' && v[0] === '@' ? all.get(v.slice(1)) ?? null : !v || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(q => dec(q, all)) : Object.fromEntries(Object.entries(v).map(([k, q]) => [k, dec(q, all)]));
   return {
     fresh() { sent = {}; base = {}; },
@@ -28,27 +28,27 @@ const Sync = (() => {
 })();
 
 const Net = (() => {
-  const VERSION = 2, idle = () => ({ x: 0, jump: false, held: false, act: false, hit: false }), now = () => performance.now();
+  const VERSION = 5, idle = () => ({ x: 0, jump: false, held: false, act: false, hit: false, charge: false, pow: false }), now = () => performance.now();
   const N = { on: false, host: false, me: 0, send: null, wait: 0, bx: 0 };      // bx: how far the boat is still drawn from where it is
   let queue, pending, n, ack, last, theirs, box, boxed, said, ticks;
   const clear = () => { Sync.fresh(); queue = []; pending = []; n = ack = ticks = 0; last = idle(); theirs = idle(); box = []; boxed = false; said = []; N.wait = N.bx = 0; };
   const both = (mine, other) => S.cradle ? [idle(), { ...idle(), x: Math.sign(mine.x + other.x) }] : N.me ? [other, mine] : [mine, other];      // carrying her, either may lead the way
-  const later = p => ({ ...p, jump: false, act: false, hit: false });
+  const later = p => ({ ...p, jump: false, act: false, hit: false, pow: false });
 
   // what the guest may show at once, because its own hands did it; everything else waits for the host's word
-  const DOER = { dash: 0, pulse: 0, hurl: 1, throw: 1, swing: 1, slam: 1, lift: 1, brace: 1 }, WHO = { fitch: 0, dunn: 1 };
-  const own = e => e.k === 'return' || (e.k in DOER ? DOER[e.k] === N.me : e.k === 'jump' || e.k === 'land' ? WHO[e.who] === N.me : e.k === 'hit' && WHO[e.by] === N.me);
+  const DOER = { dash: 0, pulse: 0, hurl: 1, throw: 1, swing: 1, slam: 1, lift: 1, brace: 1, disc: 0, quake: 1 }, WHO = { fitch: 0, dunn: 1 };
+  const own = e => e.k === 'return' || (e.k in DOER ? DOER[e.k] === N.me : /^(jump|land|charged|power|calm)$/.test(e.k) ? WHO[e.who] === N.me : e.k === 'hit' && WHO[e.by] === N.me);
 
   function hostTick(mine) {
-    if (queue.length > 12) { const old = queue.splice(0, queue.length - 4); for (const k of ['jump', 'act', 'hit']) if (old.some(p => p[k])) queue[0][k] = true; }      // after a stall, catch up without losing a press
-    let p = queue.shift(); if (p && queue.length > 4) { const q = queue.shift(); for (const k of ['jump', 'act', 'hit']) q[k] ||= p[k]; p = q; }
+    if (queue.length > 12) { const old = queue.splice(0, queue.length - 4); for (const k of ['jump', 'act', 'hit', 'pow']) if (old.some(p => p[k])) queue[0][k] = true; }      // after a stall, catch up without losing a press
+    let p = queue.shift(); if (p && queue.length > 4) { const q = queue.shift(); for (const k of ['jump', 'act', 'hit', 'pow']) q[k] ||= p[k]; p = q; }
     if (p) { ack = p.n; last = p; N.wait = 0; } else { N.wait += DT; p = N.wait > .5 ? idle() : later(last); }
     step(both(mine, p)); box.push(...S.events.map(e => ({ ...e })));
     if (++ticks % 2 === 0) { N.send({ s: Sync.pack(), a: ack, h: [mine.x, +mine.held], e: box }); box = []; }
   }
   function guestTick(mine) {
     const out = correct(); if (pending.length > 75) { N.wait += DT; S.events.push(...out); return; }      // too far ahead of a silent host: stand still
-    N.wait = 0; const p = { ...idle(), ...mine, n: ++n }; pending.push(p); N.send({ i: [p.n, p.x, +!!p.jump, +!!p.held, +!!p.act, +!!p.hit] });
+    N.wait = 0; const p = { ...idle(), ...mine, n: ++n }; pending.push(p); N.send({ i: [p.n, p.x, +!!p.jump, +!!p.held, +!!p.act, +!!p.hit, +!!p.charge, +!!p.pow] });
     S.events.length = 0; step(both(p, theirs)); const seen = S.events.filter(own); for (const e of seen) said.push({ k: e.k, t: now() }); S.events = [...out, ...seen];
   }
   // back to the host's last word, then forward again through every button it has not heard yet
@@ -63,7 +63,7 @@ const Net = (() => {
     ease(dt) { const k = Math.exp(-13 * dt); N.bx *= k; for (const o of [...S.bodies, ...S.foes]) if (o.sx || o.sy) { o.sx *= k; o.sy *= k; } },
     // one message from the other machine; true if it was about the game itself
     hear(m) {
-      if (m.i && N.host) { const [n, x, j, h, a, f] = m.i; queue.push({ n, x: Math.sign(x) || 0, jump: !!j, held: !!h, act: !!a, hit: !!f }); return true; }
+      if (m.i && N.host) { const [n, x, j, h, a, f, c, w] = m.i; queue.push({ n, x: Math.sign(x) || 0, jump: !!j, held: !!h, act: !!a, hit: !!f, charge: !!c, pow: !!w }); return true; }
       if (m.s && !N.host) { Sync.take(m.s); ack = m.a; theirs = { ...idle(), x: m.h[0], held: !!m.h[1] }; box.push(...m.e); boxed = true; return true; }
     },
   });

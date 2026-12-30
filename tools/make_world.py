@@ -108,7 +108,7 @@ def plants():
         return q
     one("mush", cap((0, 0, 0), .2, .42, "#54e0cf") + cap((.3, .1, 0), .13, .26, "#54e0cf") + cap((-.24, -.08, 0), .1, .2, "#8ff0c8") + cap((.08, -.22, 0), .07, .13, "#8ff0c8"))
     one("bouncer", cap((0, 0, 0), .95, .85, "#ff9d6e", .55))
-    # the blossom that opens for Fitch: shut, then open wide enough to stand on
+    # the blossom that opens for Yuno: shut, then open wide enough to stand on
     for name, spread, L in (("bud_leaf", .22, .8), ("bloom_leaf", 1.35, 1.25)):
         p = [paint(limbs({"a": ((0, 0, -1.3), .07), "b": ((.08, 0, -.6), .06), "c": ((0, 0, 0), .1)}, [("a", "b"), ("b", "c")], 1), lambda q, n: (rgb("#2f7a62"), .05))]
         for ringi, m in ((0, 9), (1, 7)):
@@ -162,7 +162,7 @@ def ruins():
     gear += [(plate((math.cos(a) * .75, math.sin(a) * .75, .1), (.7, .16, .22), (0, 0, a), .03, taper=.1), dk) for a in [TAU * k / 6 for k in range(6)]]
     one("gear", *gear)
     one("button", (plate((0, 0, .03), (1.7, 1.5, .16), bevel=.04), st)); one("button_top", (turned((0, 0, 0), [(.66, 0), (.66, .14), (.56, .2)], seg=24), br), (turned((0, 0, .19), [(.36, 0), (.36, .03), (.3, .04)], seg=24), glow("#7fe8ff", .5)))
-    # a bowl that drinks light: Fitch's pulse fills it and the machine it feeds wakes
+    # a bowl that drinks light: Yuno's pulse fills it and the machine it feeds wakes
     one("bowl", (turned((0, 0, 0), [(.5, 0), (.5, .14), (.3, .24), (.16, .5), (.14, .95), (.26, 1.1)], seg=16), st), *[(plate((math.cos(a) * .42, math.sin(a) * .42, 1.36), (.09, .24, .62), (0, .42, a), .02, taper=.4), br) for a in [TAU * k / 7 for k in range(7)]])
     one("bowl_light", (ball((0, 0, 1.38), (.27, .27, .27), seg=16), glow("#ffe6a8", 1)))
     one("boulder", (turned((0, 0, 0), [(.7, .0), (.86, .2), (.9, .55), (.9, 1.1), (.86, 1.45), (.7, 1.65)], seg=10, bevel=.05), st), (turned((0, 0, .74), [(.93, 0), (.95, .04), (.95, .15), (.93, .19)], seg=20), br), *[(plate((math.cos(a) * .94, math.sin(a) * .94, .83), (.06, .2, .34), (0, 0, a), .02), glow("#7fe8ff", .4)) for a in [TAU * k / 5 for k in range(5)]])
@@ -178,13 +178,16 @@ def ruins():
         for i in range(12): a = TAU * i / 12; dot(-1.35 + math.cos(a) * .95, 2.35 + math.sin(a) * .95, .1, on("#ffe2a0"))
         for i in range(4): a = math.pi * i / 4 + .13; bar((-1.35 - math.cos(a) * .85, 2.35 - math.sin(a) * .85), (-1.35 + math.cos(a) * .85, 2.35 + math.sin(a) * .85), .07, on("#ffe2a0", .5))
         bar((-1.9, .4), (-1.35, 2.3), .1, on("#ffe2a0", .3)); bar((-.8, .4), (-1.35, 2.3), .1, on("#ffe2a0", .3))
-        # the keeper, its reaching arm, and the coal in its chest
-        body = glow("#8fd8e8", .45); dz = 0 if alive else -.45
-        for a, b, w in (((.75, .4), (.95, 1.0), .07), ((.95, 1.0), (.85, 1.7 + dz), .1), ((1.45, .4), (1.3, 1.0), .07), ((1.3, 1.0), (1.3, 1.7 + dz), .1), ((.75, 1.75 + dz), (1.5, 1.75 + dz), .1), ((.75, 2.35 + dz), (1.5, 2.35 + dz), .16), ((1.5, 1.75 + dz), (1.5, 2.35 + dz), .07), ((.75, 1.75 + dz), (.75, 2.35 + dz), .07),
-                        *((((1.5, 2.35), (1.85, 2.9), .12), ((1.85, 2.9), (2.2, 2.75), .1), ((2.2, 2.75), (2.35, 2.45), .06), ((2.2, 2.75), (2.1, 2.45), .06)) if alive else (((1.5, 1.9), (1.95, 1.7), .12), ((1.95, 1.7), (2.1, .9), .1), ((2.1, .9), (2.2, .5), .06), ((2.1, .9), (1.95, .5), .06)))): bar(a, b, w, body)
-        if alive: dot(1.12, 2.05, .19, glow("#ff9a4c", 1))
+        # the wolf: standing guard with the coal in its chest, or crouched to spring with a hole there
+        body = glow("#8fd8e8", .45); dz = 0 if alive else -.35; P = lambda *q: [bar(a, b, w, body) for a, b, w in zip(q[0], q[0][1:], q[1])]
+        P(((.75, 1.95 + dz), (1.5, 2.05 + dz), (1.8, 2.5 + dz * 2), (2.2, 2.4 + dz * 2.4), (2.42, 2.28 + dz * 2.6)), (.3, .22, .17, .1))
+        P(((.75, 1.95 + dz), (.42, 1.75 + dz if alive else 2.2), (.2, 1.4 if alive else 2.45)), (.12, .08)); P(((2.0, 2.3 + dz * 2.4), (2.3, 2.12 + dz * 2.9)), (.06,))
+        for x, kn, ft in (((.72, .92, .8), (.95, 1.12, 1.0), (1.42, 1.42, 1.44), (1.62, 1.62, 1.64)) if alive else ((.72, 1.05, .7), (.95, 1.25, .95), (1.42, 1.75, 1.6), (1.6, 2.0, 1.9))): P(((x, 1.9 + dz), (kn, 1.15 + dz * .6), (ft, .42)), (.12, .08))
+        for x in (1.78, 1.92): bar((x, 2.55 + dz * 2), (x - (.03 if alive else .2), 2.85 + dz * 2), .07, body)
+        for i in range(5): bar((.75 + .17 * i, 2.08 + dz), (.66 + .17 * i, 2.28 + dz), .035, body)
+        if alive: dot(1.36, 1.92, .17, glow("#ff9a4c", 1))
         else:     # an empty chest, drawn as a ring
-            for i in range(8): a = TAU * i / 8; dot(1.12 + math.cos(a) * .17, 1.6 + math.sin(a) * .17, .03, glow("#ff5a3c", .8))
+            for i in range(8): a = TAU * i / 8; dot(1.36 + math.cos(a) * .17, 1.62 + math.sin(a) * .17, .03, glow("#ff5a3c", .8))
         for k, x in enumerate((-.35, .05, .4, 2.0) if alive else (-.4, .15)):    # the small workers, busy or fallen
             r = .1; dot(x, .55 if alive else .47, r, on("#ffd98a", .7)); [bar((x + d * .06, .52), (x + d * .17, .4), .03, on("#ffd98a", .4)) for d in (1, -1)]
         one(name, *q)

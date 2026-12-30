@@ -13,10 +13,13 @@ def build(path, preview):
             look = stage(size, mid, (300, 300))
             other = b if r is a else a
             other.o.hide_render = other.mesh.hide_render = True; r.mesh.hide_render = False
+            look = stage(.62 if r is a else .8, .86 if r is a else 1.6, (420, 420)); r.o.animation_data.action = r.actions[1][0] if r is a else r.actions[2][0]; bpy.context.scene.frame_set(1)
+            for v, yaw in enumerate((12, 55)): look(yaw); snap(os.path.join(preview, f"{r.o.name}_face{v}.png"))
+            look = stage(size, mid, (180, 180))
             for act, n in r.actions:
-                if act.name.split('_')[1] not in ('idle', 'run', 'glide', 'dash', 'pulse', 'carried', 'punch0', 'punch2', 'hold', 'cradle', 'sit', 'jump'): continue
+                if act.name.split('_')[1] in ('sleep', 'wake', 'sit', 'kneel', 'reach', 'cradle', 'tired', 'cradlewalk'): continue
                 r.o.animation_data.action = act
-                for k, f in enumerate((0, .3, .55, .8)):
+                for k, f in enumerate((0, .25, .45, .7)):
                     bpy.context.scene.frame_set(round(n * f)); look(62)
                     snap(os.path.join(preview, f"{act.name}_{k}.png"))
             other.mesh.hide_render = False
@@ -36,5 +39,5 @@ def export_rigs(path, rigs, extra=()):
         r.o.select_set(True); r.mesh.select_set(True)
     for o in extra: o.select_set(True)
     bpy.context.view_layer.objects.active = rigs[0].o
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animation_mode="NLA_TRACKS", export_vertex_color="ACTIVE",
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animation_mode="NLA_TRACKS", export_vertex_color="ACTIVE", export_attributes=True,
                               export_all_vertex_colors=False, export_texcoords=False, export_force_sampling=True, export_optimize_animation_size=True)

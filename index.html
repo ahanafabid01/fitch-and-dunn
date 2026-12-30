@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fitch &amp; Dunn</title>
+<title>Yuno &amp; Asta</title>
 <style>
   :root { --ink: #eaf6f4; --glow: #ffe2ad; }
   * { box-sizing: border-box; margin: 0 }
@@ -44,16 +44,26 @@
   #boss { position: fixed; left: 50%; bottom: 5.5vh; width: min(56vw, 760px); translate: -50%; text-align: center; opacity: 0; transition: opacity .5s; pointer-events: none } #boss.on { opacity: 1 } #boss p { font-size: 25px; letter-spacing: .06em; text-shadow: 0 2px 12px #000; transition: font-size .7s cubic-bezier(.2, .8, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1) } #boss.card p { font-size: clamp(48px, 7vw, 104px); transform: translateY(-9vh) }
   #boss div { position: relative; height: 15px; margin-top: 5px; background: #0b0f18d0; border-radius: 4px; box-shadow: 0 0 0 2px #0b0f18, 0 0 0 3px #ffe2ad55; overflow: hidden; transition: opacity .4s } #boss.card div { opacity: 0 } #boss i { position: absolute; left: 0; top: 0; bottom: 0; transition: width .18s } #boss .core { background: linear-gradient(#ffc25e, #f0592b) } #boss .iron { bottom: auto; height: 5px; background: #a9c3d6 } #boss.open .core { background: linear-gradient(#fff2c4, #ff9a3c) } #boss div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 33.1%, #0b0f18 33.1% 33.6%, transparent 33.6% 66.4%, #0b0f18 66.4% 66.9%, transparent 66.9%) }
   #slow { position: fixed; left: 50%; top: 5vh; translate: -50%; padding: 5px 16px; background: #040a14c0; border-radius: 8px; opacity: 0; transition: opacity .3s; pointer-events: none } #slow.on { opacity: 1 }
+  #gain { position: fixed; left: 50%; top: 13vh; translate: -50% -10px; display: grid; justify-items: center; gap: 4px; padding: 14px 40px 18px; text-align: center; text-shadow: 0 2px 14px #000, 0 0 3px #000; background: radial-gradient(closest-side, #040a14c8, transparent); opacity: 0; transition: opacity .5s, translate .5s; pointer-events: none } #gain.on { opacity: 1; translate: -50% 0 } #gain small { font-size: 19px; color: var(--glow) } #gain strong { font-weight: 400; font-size: clamp(38px, 5vw, 72px); line-height: 1.1 } #gain span { font-size: 21px } #gain b:not(.x), #powers b:not(.x) { padding: 0 .45em; font: 600 .86em/1.45 system-ui, sans-serif; color: var(--glow); border: 1px solid #ffe2ad80; border-radius: 5px }
+  #chain { position: fixed; right: 5vw; top: 16vh; font-size: 24px; text-shadow: 0 2px 10px #000; opacity: 0; transition: opacity .3s, scale .2s; transform-origin: right; pointer-events: none } #chain.on { opacity: 1 } #chain.up { scale: 1.35; color: var(--glow) } #chain b { font-weight: 400; font-size: 2.6em; line-height: 1 }
+  #powers { position: absolute; right: 9vw; top: 50%; translate: 0 -50%; max-width: 40vw } #powers h3 { font-weight: 400; font-size: 24px; margin-bottom: 14px } #powers dt { color: var(--glow); text-align: left } #powers dl { gap: 9px 20px; grid-template-columns: max-content auto }
   #load { position: fixed; left: 9vw; bottom: 9vh; font-size: 19px; opacity: .8 } #load.gone { display: none }
+  #say { position: fixed; left: 0; top: 0; width: max-content; max-width: min(30em, 80vw); padding: .55em .95em .7em; font-size: clamp(18px, 2.5vh, 30px); line-height: 1.35; color: #14222c; background: #fdf3dc; border-radius: .7em; box-shadow: 0 .25em 0 #c9ae78, 0 .6em 1.6em #0008; opacity: 0; transition: opacity .16s; pointer-events: none } #say.on { opacity: 1 }
+  #say b { display: block; font-size: .72em; color: #96491d } #say u { text-decoration: none; color: transparent } #say::after { content: ''; position: absolute; left: 50%; bottom: -.85em; margin-left: -.6em; border: .6em solid transparent; border-top: .7em solid #fdf3dc; border-bottom: 0; transform: translateX(var(--tail, 0)) } #say.chat { font-size: clamp(16px, 2.1vh, 25px); background: #fdf3dce8 }
+  #say i { position: absolute; right: .6em; bottom: .3em; border: .3em solid transparent; border-top: .4em solid #96491d; border-bottom: 0; opacity: 0 } #say.done i { opacity: 1; animation: nod 1s infinite } @keyframes nod { 50% { transform: translateY(.2em) } }
+  #card { position: fixed; inset: 0; display: grid; place-items: center; font-size: clamp(34px, 5.4vw, 84px); opacity: 0; transition: opacity .7s; pointer-events: none } #card.on { opacity: 1 }
+  #skip { position: fixed; right: 4vw; bottom: 1.6vh; padding: 0 0 4px; opacity: 0; transition: opacity .2s; pointer-events: none; background: linear-gradient(var(--glow), var(--glow)) 0 100% / calc(var(--k, 0) * 100%) 2px no-repeat } #skip.on { opacity: 1 }
+  body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 7vh; background: #04070d; transition: transform .8s cubic-bezier(.3, .8, .3, 1); pointer-events: none } body::before { top: 0; transform: translateY(-101%) } body::after { bottom: 0; transform: translateY(101%) } body.scene::before, body.scene::after { transform: none }
+  .hp.pow::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 4px; border-radius: 2px; background: linear-gradient(#fff0b0, #fff0b0) 0 0 / calc(var(--pw, 0) * 100%) 100% no-repeat, #0b1220c0 } .hp.full::after { box-shadow: 0 0 10px #ffe08a }
   @media (prefers-reduced-motion: reduce) { .screen, button { transition: none } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="hint" id="h0"></div><div class="hint" id="h1"></div><div class="hp" id="p0"></div><div class="hp" id="p1"></div><div id="who" hidden></div><div id="boss"><p>The Stoker</p><div><i class="core"></i><i class="iron"></i></div></div>
+<div class="hint" id="h0"></div><div class="hint" id="h1"></div><div class="hp" id="p0"></div><div class="hp" id="p1"></div><div id="who" hidden></div><div id="say"></div><div id="gain" role="status"></div><p id="chain"><b>0</b> hits</p><p id="card"></p><p id="skip">Hold jump to skip</p><div id="boss"><p>The Stoker</p><div><i class="core"></i><i class="iron"></i></div></div>
 
 <section class="screen" id="title">
-  <h1>Fitch &amp; Dunn</h1>
+  <h1>Yuno &amp; Asta</h1>
   <button id="go" hidden>Continue</button>
   <button id="two">Two players, one computer</button>
   <button id="net">Two players, online</button>
@@ -77,9 +87,9 @@
 <section class="screen" id="choose">
   <h2>Choose your thief</h2>
   <div id="cols">
-    <div><div><h3 id="n0">Fitch</h3><p>Small and quick</p></div><div class="slot" id="s0"></div></div>
+    <div><div><h3 id="n0">Yuno</h3><p>Small and quick</p></div><div class="slot" id="s0"></div></div>
     <div id="mid"><p id="plug">Using a controller? Press any button on it.</p><div class="slot" id="sm"></div></div>
-    <div><div><h3 id="n1">Dunn</h3><p>Huge and strong</p></div><div class="slot" id="s1"></div></div>
+    <div><div><h3 id="n1">Asta</h3><p>Huge and strong</p></div><div class="slot" id="s1"></div></div>
   </div>
   <div id="bar"><button id="start">Start</button><button id="cont" hidden>Continue our last game</button><button id="leave" class="back">Back</button></div>
 </section>
@@ -96,19 +106,22 @@
       <tr><th>Move</th><td>Left stick or d-pad</td><td>A D</td><td>◄ ►</td></tr>
       <tr><th>Jump</th><td><b class="x A">A</b></td><td>W</td><td>▲</td></tr>
       <tr><th>Fight</th><td><b class="x X">X</b> or RT</td><td>G</td><td>. (full stop)</td></tr>
+      <tr><th>Big attack</th><td>Hold <b class="x X">X</b>, let go</td><td>Hold G</td><td>Hold .</td></tr>
+      <tr><th>Power, when full</th><td>LB or RB</td><td>Q</td><td>, (comma)</td></tr>
       <tr><th>Action</th><td><b class="x B">B</b> or LT</td><td>F</td><td>/</td></tr>
       <tr><th>Pause</th><td>Menu</td><td>Esc</td><td>Esc</td></tr>
       <tr><th>Alone: change thief</th><td><b class="x Y">Y</b></td><td>Tab</td><td>Tab</td></tr>
       <tr><th>Alone: wait or come</th><td>D-pad down</td><td>S</td><td>▼</td></tr>
     </table>
   </div>
-  <p>Fitch holds jump to glide. Fitch’s action is a pulse of light. Dunn’s action lifts, throws and slams.</p>
+  <p>Yuno holds jump to glide. Yuno’s action is a pulse of light. Asta’s action lifts, throws and slams. Hold fight to throw the umbrella or shake the ground.</p>
   <button id="known" class="back">Back</button>
 </section>
 
 <section class="screen" id="pause">
   <h2>Paused</h2>
   <p id="lost"></p>
+  <div id="powers"></div>
   <button id="resume" class="back">Resume</button>
   <button id="swap">Swap characters</button>
   <button class="how">Controls</button>
@@ -120,7 +133,7 @@
 </section>
 
 <section class="screen" id="end">
-  <h1>Fitch &amp; Dunn</h1>
+  <h1>Yuno &amp; Asta</h1>
   <p id="found"></p>
   <button id="again">Back to the title</button>
 </section>
@@ -130,10 +143,15 @@
 <script src="lib/three.js"></script>
 <script src="assets/world.js"></script>
 <script src="assets/river.js"></script>
+<script src="assets/row.js"></script>
+<script src="assets/folk.js"></script>
 <script src="assets/heroes.js"></script>
 <script src="assets/creatures.js"></script>
 <script src="assets/boss.js"></script>
+<script src="assets/beasts.js"></script>
+<script src="assets/climbs.js"></script>
 <script src="src/level.js"></script>
+<script src="src/tale.js"></script>
 <script src="src/sim.js"></script>
 <script src="lib/peerjs.js"></script>
 <script src="src/net.js"></script>
@@ -141,6 +159,8 @@
 <script src="src/gfx.js"></script>
 <script src="src/world.js"></script>
 <script src="src/actors.js"></script>
+<script src="src/stage.js"></script>
+<script src="src/run.js"></script>
 <script src="src/game.js"></script>
 </body>
 </html>

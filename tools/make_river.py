@@ -74,10 +74,7 @@ def drifting():
         d = Vector((math.cos(a), math.sin(a), b)); c = Vector((x, y, z)); jam.append(paint(ball(c, (r, r, r), seg=6), bark)); jam.append(paint(tube(c - d * l / 2, c + d * l / 2, r, r * .85, 12), bark))
         for s in (1, -1): e = c + d * (l / 2 * s); jam.append(paint(ball(e, (r * .8, .05, r * .8), (0, 0, a - math.pi / 2), seg=12), lambda p, n: (mix(rgb("#8a5a3a"), rgb("#e0b080"), .5 + .5 * math.sin(p.z * 30)), 0)))
         for k in range(2): q = c + d * rnd.uniform(-l * .35, l * .35); jam.append(paint(limbs({"a": (tuple(q), .08), "b": (tuple(q + Vector((rnd.uniform(-.5, .5), rnd.uniform(-.4, .4), .75))), .02)}, [("a", "b")], 1), bark))
-    pts = {"a": ((.1, -6.5, .1), .5), "b": ((-.05, -2.5, .22), .36), "c": ((.05, 1, .3), .33), "d": ((-.1, 5, .5), .4), "e": ((.3, 10, .8), .6), "f": ((.2, 13, 0), .95), "g": ((.5, 4, 2.2), .07), "h": ((-.7, 7, 2.9), .08), "i": ((.9, 9, 3.6), .08)}
-    fallen = [paint(limbs(pts, [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e"), ("e", "f"), ("d", "g"), ("e", "h"), ("e", "i")], 3), bark)]
-    for i in range(26): y = rnd.uniform(-5, 11); x = rnd.uniform(-.25, .25); fallen.append(paint(leaf((x, y, .5), (x + rnd.uniform(-.3, .3), y + rnd.uniform(-.2, .2), .62 + rnd.random() * .14), .1, seg=2), lambda p, n: (mix(rgb("#2f7a58"), rgb("#8ed08a"), .5 + .4 * n.z), 0)))
-    return [join(jam, "logjam"), join(fallen, "fallen")]
+    return [join(jam, "logjam")]
 
 
 def willow():
@@ -108,12 +105,48 @@ def relics():
     return [join(head, "head"), join(hand, "hand"), join(way, "aqueduct"), rock("peak", (16, 9, 19), 31, 4, stone("#5a5a86", "#8a6a9a", .5)), rock("islet", (2.6, 1.7, 1.1), 44, 3, stone("#5d6a86", "#6a9a6a", .9))]
 
 
+def rapids():
+    """What makes the ride: her paddle wheel, the broken slipways she leaps from, the teeth in the water, and what swims under it."""
+    br, iron, st = metal(), metal("#3a3a46", "#9a9cb0", "#5a3a28", .5), stone("#7a7a8c", "#5f9a5c", .9)
+    w = [paint(tube((0, -1.35, 0), (0, 1.35, 0), .13, .13, 12), iron)]      # turns about its own axle, across the boat
+    for y in (-1.05, 0, 1.05):
+        w.append(paint(turned((0, y, 0), [(.16, -.09), (.3, -.07), (.3, .07), (.16, .09)], (math.pi / 2, 0, 0), seg=16), br))
+        for k in range(10): a = TAU * k / 10; w.append(paint(tube((math.cos(a) * .2, y, math.sin(a) * .2), (math.cos(a) * 1.3, y, math.sin(a) * 1.3), .045, .04, 6), br))
+        for k in range(20): a, b = TAU * k / 20, TAU * (k + 1) / 20; w.append(paint(tube((math.cos(a) * 1.02, y, math.sin(a) * 1.02), (math.cos(b) * 1.02, y, math.sin(b) * 1.02), .05, .05, 6), br))
+    for k in range(10): a = TAU * k / 10; w.append(paint(plate((math.cos(a) * 1.22, 0, math.sin(a) * 1.22), (.46, 2.4, .07), (0, -a, 0), .02), WOOD("#5a3826", "#d08a52")))
+    box = []      # what holds it to the stern
+    for y in (-1.5, 1.5): box.append(paint(plate((.75, y, .05), (2.3, .14, .3), (0, 0, 0), .04), WOOD())); box.append(paint(turned((0, y, 0), [(.16, -.12), (.3, -.1), (.3, .1), (.16, .12)], (math.pi / 2, 0, 0), seg=18), br))
+    box.append(paint(plate((.2, 1.5, .85), (.16, .14, 1.5), (0, .3, 0), .03), WOOD())); box.append(paint(plate((0, 1.45, 1.55), (1.5, .3, .12), (0, 0, 0), .03), br))
+    ramp = []      # rises along +x: its foot is .7 under the water, its broken lip 1.1 above
+    for i in range(9):
+        for j in range(5):
+            x, y = .4 + i * .8, -2.6 + j * 1.3; ramp.append(paint(plate((x, y, -.98 + x * .25 + rnd.uniform(-.03, .03)), (.86, 1.34, .55), (rnd.uniform(-.015, .015), -.245, 0), .05), stone("#8a8494", "#4f9a62", .55 + .5 * (i < 4))))
+    for i in range(7): x = 1 + i; ramp.append(paint(plate((x, 0, -1.9 + x * .16), (1.02, 5.8, 1.6 + x * .16), (0, 0, 0), .08), st))
+    for y in (-3.3, 3.3):
+        for x, h in ((.6, .9), (3.8, 1.8), (7, 2.7)):
+            if y < 0 and x > 3: h = .5 + x * .1      # the near side is broken low
+            ramp.append(paint(plate((x, y, h / 2 - 1.2), (.9, .9, h + 2.4), (0, 0, 0), .1, panel=.14, depth=.06), st)); ramp.append(paint(plate((x, y, h + .08), (1.15, 1.15, .22), (0, 0, 0), .05), br))
+            if y > 0: ramp.append(paint(ball((x, y, h + .5), (.24, .24, .3), seg=12), GLOW))
+    snag = []
+    for i, (x, y, r, h) in enumerate(((0, 0, .95, .85), (-.5, 1.1, .8, 1.5), (.55, -1.05, .7, .45), (.4, 2.1, .7, 2.1), (-.3, -2.0, .6, .25), (.7, .7, .55, 1.0))): snag.append(paint(ball((x, y, h - 1.2), (r, r, 1.25), (rnd.uniform(-.16, .16), rnd.uniform(-.2, .2), i), seg=14, rough=.42, seed=i * 3 + 2), stone("#6b6a82", "#7fb060", .75)))
+    fish, jaw, ir = [], [], metal("#4a5668", "#c9d6df", "#2f7a70", .6)      # a pike, faces +x, about 2.6 long
+    pts = {"a": ((1.05, 0, .1), .2), "b": ((.6, 0, .08), .33), "c": ((-.1, 0, 0), .36), "d": ((-.8, 0, 0), .22), "e": ((-1.3, 0, .04), .09)}; fish.append(paint(limbs(pts, [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")], 2), ir)); fish.append(paint(limbs({"a": ((.8, 0, .16), .2), "b": ((1.35, 0, .16), .13), "c": ((1.75, 0, .1), .07)}, [("a", "b"), ("b", "c")], 2), ir))
+    for x, r in ((.55, .37), (.1, .4), (-.35, .34), (-.75, .25)): fish.append(paint(turned((x, 0, .02), [(r - .05, -.1), (r + .03, -.06), (r + .02, .06), (r - .05, .08)], (0, math.pi / 2, 0), seg=18), br))
+    for z in (.62, -.5): fish.append(paint(leaf((-1.2, 0, .03), (-1.95, 0, z), .16, seg=4, up=(0, 1, 0)), br))
+    for x in (.35, 0, -.35, -.7): fish.append(paint(plate((x - .1, 0, .5 + .1 * x), (.34, .05, .42), (0, -.6, 0), .015, taper=.7), br))
+    for s in (1, -1): fish.append(paint(ball((.95, s * .2, .26), (.09, .05, .09), seg=10), lambda p, n: (rgb("#ff5a2c"), 1))); fish.append(paint(plate((.3, s * .42, -.12), (.4, .4, .04), (s * .5, 0, -s * .5), .01, taper=.4), br))
+    for k in range(6):
+        for s in (1, -1): fish.append(paint(ball((1.0 + k * .13, s * (.13 - k * .012), .0), (.025, .025, .1), seg=6), lambda p, n: (rgb("#efe6cc"), 0))); jaw.append(paint(ball((.24 + k * .13, s * (.12 - k * .012), .1), (.022, .022, .09), seg=6), lambda p, n: (rgb("#efe6cc"), 0)))
+    jaw.append(paint(limbs({"a": ((0, 0, 0), .15), "b": ((.6, 0, 0), .11), "c": ((1.0, 0, .03), .06)}, [("a", "b"), ("b", "c")], 2), ir))      # hinged at its own origin, .75 along the body
+    return [join(w, "ferry_wheel"), join(box, "ferry_box"), join(ramp, "weir"), join(snag, "snag"), join(fish, "pike"), join(jaw, "pike_jaw")]
+
+
 def build(path, preview):
-    objs = ferry() + [landing()] + drifting() + willow() + tree("tree_pink", 8.5, -1.4, .5, 6, 1.45, 27, lo="#7a3358", hi="#ffb9c4") + relics()
+    objs = ferry() + rapids() + [landing()] + drifting() + willow() + tree("tree_pink", 8.5, -1.4, .5, 6, 1.45, 27, lo="#7a3358", hi="#ffb9c4") + relics()
     for o in objs: print("note:", o.name, len(o.data.polygons))
     if preview:
         for o in objs: o.hide_render = True
-        for names, size, z in ((("ferry", "ferry_sail", "ferry_lamp", "ferry_light"), 13, 2.6), (("landing",), 9, 0), (("logjam",), 6, .7), (("fallen",), 9, 1), (("tree_willow", "tree_willow_leaf"), 13, 5), (("tree_pink", "tree_pink_leaf"), 13, 5.5), (("head",), 10, 3.5), (("hand",), 11, 3.5), (("aqueduct",), 21, 8)):
+        for names, size, z in ((("ferry", "ferry_sail", "ferry_lamp", "ferry_light"), 13, 2.6), (("landing",), 9, 0), (("ferry_wheel", "ferry_box"), 4.6, .2), (("weir",), 11, .6), (("snag",), 7, .4), (("pike",), 5, .1), (("pike_jaw",), 3, 0), (("logjam",), 6, .7), (("tree_willow", "tree_willow_leaf"), 13, 5), (("tree_pink", "tree_pink_leaf"), 13, 5.5), (("head",), 10, 3.5), (("hand",), 11, 3.5), (("aqueduct",), 21, 8)):
             g = [o for o in objs if o.name in names]
             for o in g: o.hide_render = False
             stage(size, z, (420, 380))(22, z); snap(os.path.join(preview, f"r_{names[0]}.png"))

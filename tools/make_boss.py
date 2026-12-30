@@ -88,6 +88,8 @@ def stoker():
     knees = lambda k, d=126: B(lean=20 + 3 * k, z=-.86, y=.1, head=22 + 6 * k, jaw=16 + 8 * k, door=d + 4 * k, L=(-26 + 3 * k, -16, 0), Rr=(-20 - 3 * k, 18, 0), Lf=-26, Rf=-34, Lh=30, Rh=20, tL=-6, sL=88, tR=-14, sR=94, fL=-30, fR=-30, roll=2.5 * k, stack=4 * k)
     R.action("kneel", 1.3, lambda t: knees(cyc(t)))
     act("die", 3.2, (0, knees(0)), (.3, B(lean=-26, head=-34, jaw=38, door=130, L=(-60, -70, 0), Rr=(-60, 70, 0), Lf=-50, Rf=-50)), *[(.5 + .16 * i, B(lean=-22 + (6 if i % 2 else -6), tw=(12 if i % 2 else -12), head=-34, jaw=40, door=134, L=(-64, -80 + (12 if i % 2 else -12), 0), Rr=(-64, 80 + (12 if i % 2 else -12), 0), Lf=-60, Rf=-60, stack=(10 if i % 2 else -10))) for i in range(9)], (2.3, knees(0)), (2.75, knees(2)), (3.2, {**knees(3), "body": (46, 0, 0), "head": (30, 0, 0)}))
+    # its last stand: up off its knees, one hammer blow that Asta catches, and there it stays
+    act("fin", 3.6, (0, knees(0)), (.9, B(lean=10, head=10, L=(20, -14, 0), Rr=(20, 14, 0))), (1.3, shake(1)), (1.5, shake(-1)), (1.7, shake(1)), (2.35, up), (2.6, {**hit, "body": (30, 0, 12)}), *[(2.72 + .12 * i, {**hit, "body": (32 + (2 if i % 2 else -2), 0, 12), "armL": (-82 + (3 if i % 2 else -3), 6, 0)}) for i in range(6)], (3.5, hit), (3.6, B(lean=-26, head=-34, jaw=38, door=130, L=(-60, -70, 0), Rr=(-60, 70, 0), Lf=-50, Rf=-50)))
     # plates, in the order they break
     out, put = {}, lambda k, o, look: out.setdefault(k, []).append(paint(o, look))
     for s in (1, -1):
